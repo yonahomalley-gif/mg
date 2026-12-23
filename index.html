@@ -302,7 +302,7 @@ const canvas=$("game"),stage=$("stage");
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(78,1,.08,150);scene.add(camera);
 const humanoidLoader=new GLTFLoader();
 const humanoidTemplateCache=new Map();
-const HUMANOID_FILES={xbot:"/models/Xbot.glb.b64",soldier:"/models/Soldier.glb.b64"};
+const HUMANOID_FILES={xbot:"/models/Xbot.glb.b64"};
 function loadHumanoidTemplate(key){
  if(!humanoidTemplateCache.has(key)){
   const task=(async()=>{
@@ -317,7 +317,7 @@ function loadHumanoidTemplate(key){
  return humanoidTemplateCache.get(key);
 }
 function attachHumanoidModel(rig){
- const modelKey=["bulwark","shadowflare"].includes(rig.heroKey)?"soldier":"xbot";
+ const modelKey="xbot";
  loadHumanoidTemplate(modelKey).then(gltf=>{
   if(!rig.root.parent)return;
   const avatar=cloneSkinned(gltf.scene);
