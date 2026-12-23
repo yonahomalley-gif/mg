@@ -56,7 +56,6 @@ function finishMatch(match, winnerId, reason="knockout") {
   for (const [client,player] of match.players) {
     send(client,{type:"match-end",won:player.id===winnerId,reason});
     client.matchId=null;
-    client.player=null;
   }
   matches.delete(match.id);
   broadcastStats();
@@ -154,6 +153,8 @@ wss.on("connection", ws => {
         other.hp=Math.max(0,other.hp-def.damage);
         send(ws,{type:"health",mine:me.hp,opponent:other.hp});
         send(otherWs,{type:"health",mine:other.hp,opponent:me.hp});
+        send(ws,{type:"hit-effect",x:other.x,z:other.z,hero:me.hero});
+        send(otherWs,{type:"hit-effect",x:other.x,z:other.z,hero:me.hero});
         if (other.hp<=0) finishMatch(match,me.id);
       }
       return;
@@ -163,7 +164,7 @@ wss.on("connection", ws => {
       if (now-me.lastUltimate<9000) return;
       me.lastUltimate=now;
       const radius=def.radius;
-      for (const client of match.players.keys()) send(client,{type:"ultimate-effect",x:me.x,z:me.z,hero:me.hero,radius});
+      send(otherWs,{type:"ultimate-effect",x:me.x,z:me.z,hero:me.hero,radius});
       if (Math.hypot(other.x-me.x,other.z-me.z)<=radius) {
         other.hp=Math.max(0,other.hp-def.ultimate);
         send(ws,{type:"health",mine:me.hp,opponent:other.hp});
