@@ -99,7 +99,7 @@ input:focus{border-color:#71e8ff;box-shadow:0 0 0 2px #71e8ff22}
 .arena-preview.wilds{background:linear-gradient(145deg,#285a45,#0e201f)}.arena-preview.wilds:before{border-color:#94ed9e;box-shadow:0 0 14px #8cff9d}.arena-preview.wilds:after{border-color:#d2ff91}
 @media(max-width:760px){.arena-picker{grid-template-columns:1fr}.arena-options{grid-template-columns:repeat(2,minmax(0,1fr))}.arena-option{display:grid;grid-template-columns:62px 1fr;grid-template-rows:auto auto;column-gap:7px;align-items:center}.arena-preview{grid-row:1/3;height:35px}.arena-option b{margin-top:0}}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/"}}</script>
 </head>
 <body>
 <div id="app">
@@ -211,6 +211,8 @@ input:focus{border-color:#71e8ff;box-shadow:0 0 0 2px #71e8ff22}
 
 <script type="module">
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 const $=id=>document.getElementById(id);
 const HEROES={
  solaris:{name:"Solaris",icon:"☀",color:0xf08b35,glow:0xffd36b,speed:8.3,rate:270,skill:"Supernova",bolt:"solar"},
@@ -260,12 +262,16 @@ function updateLobbyHero(){
 }
 function applySkinToRig(rig,skinKey){
  if(!rig)return;
+ rig.skinKey=skinKey;
  const skin=SKINS[skinKey]||SKINS.default,hero=HEROES[rig.heroKey];
- rig.bodyMaterial.color.setHex(skin.body??hero.color);
- rig.accentMaterial.color.setHex(skin.accent??hero.glow);
- rig.accentMaterial.emissive.setHex(skin.accent??hero.glow);
- rig.capeMaterial.color.setHex(skin.cape??rig.defaultCapeColor);
- rig.auraMaterial.color.setHex(skin.aura??hero.glow);
+ rig.bodyMaterial?.color.setHex(skin.body??hero.color);
+ rig.accentMaterial?.color.setHex(skin.accent??hero.glow);
+ rig.accentMaterial?.emissive.setHex(skin.accent??hero.glow);
+ rig.capeMaterial?.color.setHex(skin.cape??rig.defaultCapeColor);
+ rig.auraMaterial?.color.setHex(skin.aura??hero.glow);
+ if(rig.avatarBodyMaterial)rig.avatarBodyMaterial.color.setHex(skin.body??hero.color);
+ if(rig.avatarAccentMaterial){rig.avatarAccentMaterial.color.setHex(skin.accent??hero.glow);rig.avatarAccentMaterial.emissive.setHex(skin.accent??hero.glow);}
+ if(rig.avatarCapeMaterial)rig.avatarCapeMaterial.color.setHex(skin.cape??rig.defaultCapeColor);
 }
 function renderSkinShop(){
  const target=$("skinShop");if(!target)return;
@@ -294,6 +300,68 @@ const pointer={x:innerWidth/2,y:innerHeight/2};
 const aim=new THREE.Vector3(),mouseNdc=new THREE.Vector2();
 const canvas=$("game"),stage=$("stage");
 const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(78,1,.08,150);scene.add(camera);
+const humanoidLoader=new GLTFLoader();
+const humanoidTemplateCache=new Map();
+const HUMANOID_FILES={xbot:"/models/Xbot.glb.b64",soldier:"/models/Soldier.glb.b64"};
+function loadHumanoidTemplate(key){
+ if(!humanoidTemplateCache.has(key)){
+  const task=(async()=>{
+   const response=await fetch(HUMANOID_FILES[key],{cache:"force-cache"});
+   if(!response.ok)throw new Error("Could not load "+key+" model ("+response.status+")");
+   const encoded=(await response.text()).trim(),binary=atob(encoded),bytes=new Uint8Array(binary.length);
+   for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+   return await new Promise((resolve,reject)=>humanoidLoader.parse(bytes.buffer,"",resolve,reject));
+  })();
+  humanoidTemplateCache.set(key,task);
+ }
+ return humanoidTemplateCache.get(key);
+}
+function attachHumanoidModel(rig){
+ const modelKey=["bulwark","shadowflare"].includes(rig.heroKey)?"soldier":"xbot";
+ loadHumanoidTemplate(modelKey).then(gltf=>{
+  if(!rig.root.parent)return;
+  const avatar=cloneSkinned(gltf.scene);
+  const bounds=new THREE.Box3().setFromObject(avatar),size=bounds.getSize(new THREE.Vector3());
+  const scale=2.08/(size.y||2);
+  avatar.scale.setScalar(scale);avatar.position.y=-bounds.min.y*scale;
+  avatar.traverse(node=>{if(node.isMesh){node.castShadow=true;node.receiveShadow=true;}});
+  rig.root.add(avatar);rig.avatar=avatar;rig.avatarModelKey=modelKey;
+  if(rig.fallbackRoot)rig.fallbackRoot.visible=false;
+  const gear=new THREE.Group();rig.root.add(gear);rig.avatarGear=gear;
+  const bodyMat=makeMat(HEROES[rig.heroKey].color,.52,.29,HEROES[rig.heroKey].color);
+  const accentMat=new THREE.MeshStandardMaterial({color:HEROES[rig.heroKey].glow,emissive:HEROES[rig.heroKey].glow,emissiveIntensity:1.65,metalness:.42,roughness:.22});
+  const capeMat=new THREE.MeshStandardMaterial({color:rig.defaultCapeColor,metalness:.22,roughness:.6,side:THREE.DoubleSide});
+  const add=(geometry,material,x,y,z,sx=1,sy=1,sz=1)=>{
+   const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.scale.set(sx,sy,sz);mesh.castShadow=true;mesh.receiveShadow=true;gear.add(mesh);return mesh;
+  };
+  // Layer smooth hero armor over the imported textured human model.
+  add(new THREE.SphereGeometry(1,24,18),bodyMat,0,1.3,.19,.39,.34,.2);
+  add(new THREE.SphereGeometry(.105,18,14),accentMat,0,1.34,.39);
+  for(const side of [-1,1]){
+   add(new THREE.SphereGeometry(1,18,14),bodyMat,side*.39,1.55,.015,.2,.17,.2);
+   const cuff=add(new THREE.TorusGeometry(.13,.035,8,28),accentMat,side*.39,.91,.015);cuff.rotation.x=Math.PI/2;
+  }
+  const belt=add(new THREE.TorusGeometry(.32,.045,8,36),accentMat,0,.97,0);belt.rotation.x=Math.PI/2;
+  const capeShape=new THREE.Shape();capeShape.moveTo(-.3,0);capeShape.quadraticCurveTo(0,.08,.3,0);capeShape.quadraticCurveTo(.38,-.55,.59,-1.2);capeShape.quadraticCurveTo(0,-1.05,-.59,-1.2);capeShape.quadraticCurveTo(-.38,-.55,-.3,0);
+  const cape=new THREE.Mesh(new THREE.ShapeGeometry(capeShape,14),capeMat);cape.position.set(0,1.67,-.2);cape.castShadow=true;gear.add(cape);
+  rig.avatarBodyMaterial=bodyMat;rig.avatarAccentMaterial=accentMat;rig.avatarCapeMaterial=capeMat;
+  const aura=new THREE.Mesh(new THREE.TorusGeometry(.62,.025,7,40),new THREE.MeshBasicMaterial({color:HEROES[rig.heroKey].glow,transparent:true,opacity:.38}));
+  aura.rotation.x=Math.PI/2;aura.position.y=.08;gear.add(aura);rig.avatarAuraMaterial=aura.material;
+  rig.mixer=new THREE.AnimationMixer(avatar);
+  const clips=gltf.animations||[],findClip=pattern=>clips.find(clip=>pattern.test(clip.name));
+  rig.actions={
+   idle:findClip(/idle/i)?rig.mixer.clipAction(findClip(/idle/i)):null,
+   walk:findClip(/walk/i)?rig.mixer.clipAction(findClip(/walk/i)):null,
+   run:findClip(/run/i)?rig.mixer.clipAction(findClip(/run/i)):null
+  };
+  if(!rig.actions.idle&&clips[0])rig.actions.idle=rig.mixer.clipAction(clips[0]);
+  rig.currentAction=null;applySkinToRig(rig,rig.skinKey||"default");
+ }).catch(error=>{
+  console.warn("Humanoid model load failed; keeping fallback character.",error);
+  if(rig.fallbackRoot)rig.fallbackRoot.visible=true;
+ });
+}
+
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -346,7 +414,7 @@ const groundPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0),raycaster=new THRE
 
 function makeMat(color,metalness=.4,roughness=.36,emissive=0){return new THREE.MeshStandardMaterial({color,metalness,roughness,emissive,emissiveIntensity:emissive?1.35:0});}
 function part(geometry,material,x,y,z,parent){const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;}
-function makeHeroModel(heroKey){
+function makeHeroModel(heroKey,loadAvatar=true){
  const d=HEROES[heroKey],root=new THREE.Group(),body=makeMat(d.color,.38,.4),dark=makeMat(0x152238,.62,.3),accent=new THREE.MeshStandardMaterial({color:d.glow,emissive:d.glow,emissiveIntensity:1.35,metalness:.42,roughness:.22}),trim=makeMat(0xd7e5f5,.7,.25),skin=makeMat(0xd9ad8e,.08,.72);
  const torso=part(new THREE.CapsuleGeometry(.36,.56,8,18),body,0,1.38,0,root);torso.scale.set(1.2,1.08,.86);const chest=part(new THREE.SphereGeometry(1,24,18),body,0,1.53,.09,root);chest.scale.set(.43,.36,.29);const abs=part(new THREE.CapsuleGeometry(.29,.28,6,14),dark,0,1.02,.015,root);abs.scale.set(1,.9,.83);
  part(new THREE.CylinderGeometry(.105,.12,.18,18),skin,0,1.91,0,root);const head=part(new THREE.SphereGeometry(.255,24,20),skin,0,2.18,.015,root);head.scale.set(1,.99,.91);const helmet=part(new THREE.SphereGeometry(.267,24,18,0,Math.PI*2,0,Math.PI*.59),dark,0,2.24,-.015,root);helmet.scale.set(1.02,1.03,.97);const mask=part(new THREE.SphereGeometry(.255,24,12,0,Math.PI*2,.66,Math.PI*.18),body,0,2.18,.02,root);mask.scale.set(1.01,1,.94);
@@ -366,7 +434,9 @@ function makeHeroModel(heroKey){
  else if(heroKey==="verdant"){for(const side of [-1,1]){const leaf=part(new THREE.SphereGeometry(.19,16,12),accent,side*.47,1.79,-.08,root);leaf.scale.set(.55,1.5,.35);}}
  else{for(const side of [-1,1]){const horn=part(new THREE.ConeGeometry(.09,.36,12),dark,side*.18,2.47,-.02,root);horn.rotation.z=side*.38;}}
  const shadow=new THREE.Mesh(new THREE.CircleGeometry(.7,36),new THREE.MeshBasicMaterial({color:0x02050c,transparent:true,opacity:.38}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.025;root.add(shadow);const aura=new THREE.Mesh(new THREE.TorusGeometry(.72,.026,6,48),new THREE.MeshBasicMaterial({color:d.glow,transparent:true,opacity:.38}));aura.rotation.x=Math.PI/2;aura.position.y=.06;root.add(aura);
- scene.add(root);return {root,armL,armR,legL,legR,cape,torso,heroKey,bodyMaterial:body,accentMaterial:accent,capeMaterial:capeMat,defaultCapeColor:capeMat.color.getHex(),auraMaterial:aura.material};
+ const fallbackRoot=new THREE.Group(),fallbackChildren=[...root.children];fallbackChildren.forEach(child=>{root.remove(child);fallbackRoot.add(child);});root.add(fallbackRoot);
+ const rig={root,armL,armR,legL,legR,cape,torso,heroKey,bodyMaterial:body,accentMaterial:accent,capeMaterial:capeMat,defaultCapeColor:capeMat.color.getHex(),auraMaterial:aura.material,fallbackRoot};
+ scene.add(root);if(loadAvatar)attachHumanoidModel(rig);return rig;
 }
 let firstPersonHands=null,fpBodyMaterial=null,fpAccentMaterial=null,fpTrimMaterial=null;
 function createFirstPersonHands(){if(firstPersonHands)camera.remove(firstPersonHands);firstPersonHands=new THREE.Group();fpBodyMaterial=makeMat(0xf08b35,.42,.32);fpAccentMaterial=new THREE.MeshStandardMaterial({color:0xffd36b,emissive:0xffd36b,emissiveIntensity:1.45,metalness:.45,roughness:.2});fpTrimMaterial=makeMat(0x26344e,.55,.3);for(const side of [-1,1]){const arm=new THREE.Group();arm.position.set(side*.53,-.43,-.82);firstPersonHands.add(arm);const sleeve=part(new THREE.CapsuleGeometry(.16,.43,8,14),fpBodyMaterial,side*.03,-.21,0,arm);sleeve.rotation.z=-side*.16;const bracer=part(new THREE.CapsuleGeometry(.145,.32,8,14),fpTrimMaterial,0,-.54,.03,arm);bracer.rotation.z=-side*.05;const cuff=part(new THREE.TorusGeometry(.145,.035,8,28),fpAccentMaterial,0,-.69,.03,arm);cuff.rotation.x=Math.PI/2;part(new THREE.SphereGeometry(.17,18,14),fpTrimMaterial,side*.015,-.82,.06,arm);part(new THREE.SphereGeometry(.055,12,10),fpAccentMaterial,side*.015,-.8,.205,arm);}camera.add(firstPersonHands);firstPersonHands.visible=false;}
@@ -506,8 +576,8 @@ function beginMatch(msg){
  opponent={x:msg.opponent.x,y:msg.opponent.y||0,z:msg.opponent.z,yaw:msg.opponent.yaw,targetX:msg.opponent.x,targetY:msg.opponent.y||0,targetZ:msg.opponent.z,targetYaw:msg.opponent.yaw};
  cameraYaw=localPlayer.yaw;cameraPitch=0;verticalVelocity=0;grounded=true;
  if(localRig)scene.remove(localRig.root);if(opponentRig)scene.remove(opponentRig.root);
- localRig=makeHeroModel(selectedHero);applySkinToRig(localRig,playerData.equippedSkin);localRig.root.visible=false;applyFirstPersonStyle(selectedHero,playerData.equippedSkin);
- opponentRig=makeHeroModel(msg.opponent.hero);applySkinToRig(opponentRig,msg.opponent.skin||"default");
+ localRig=makeHeroModel(selectedHero,false);applySkinToRig(localRig,playerData.equippedSkin);localRig.root.visible=false;applyFirstPersonStyle(selectedHero,playerData.equippedSkin);
+ opponentRig=makeHeroModel(msg.opponent.hero,true);applySkinToRig(opponentRig,msg.opponent.skin||"default");
  localRig.root.position.set(localPlayer.x,localPlayer.y,localPlayer.z);localRig.root.rotation.y=localPlayer.yaw;
  opponentRig.root.position.set(opponent.x,opponent.y,opponent.z);opponentRig.root.rotation.y=opponent.yaw;firstPersonHands.visible=true;
  $("crosshair").style.display="block";
@@ -544,8 +614,8 @@ window.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
 function movementVector(){
  const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
  const strafe=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
- const dx=Math.sin(cameraYaw)*forward+Math.cos(cameraYaw)*strafe;
- const dz=Math.cos(cameraYaw)*forward-Math.sin(cameraYaw)*strafe;
+ const dx=Math.sin(cameraYaw)*forward-Math.cos(cameraYaw)*strafe;
+ const dz=Math.cos(cameraYaw)*forward+Math.sin(cameraYaw)*strafe;
  const len=Math.hypot(dx,dz)||1;
  return {x:dx/len,z:dz/len,moving:!!(forward||strafe)};
 }
@@ -580,7 +650,19 @@ function sendState(force=false){
  send({type:"state",x:p.x,y:p.y,z:p.z,yaw:localRig.root.rotation.y});
 }
 
-function animateRig(rig,t){if(!rig)return;const walking=active&&rig===localRig&&(keys.w||keys.a||keys.s||keys.d||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright),stride=walking?Math.sin(t*.014)*.32:Math.sin(t*.002)*.025;rig.torso.position.y=1.38+Math.sin(t*.006)*.018;rig.armL.rotation.x=stride;rig.armR.rotation.x=-stride;rig.legL.rotation.x=-stride;rig.legR.rotation.x=stride;rig.cape.rotation.z=Math.sin(t*.003)*.04;}
+function animateRig(rig,t,dt=0){
+ if(!rig)return;
+ if(rig.mixer){
+  const walking=rig===localRig
+   ?!!(keys.w||keys.a||keys.s||keys.d||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright)
+   :(opponent&&Math.hypot((opponent.targetX??opponent.x)-rig.root.position.x,(opponent.targetZ??opponent.z)-rig.root.position.z)>.12);
+  const next=walking?(rig.actions?.run||rig.actions?.walk||rig.actions?.idle):rig.actions?.idle;
+  if(next&&next!==rig.currentAction){if(rig.currentAction)rig.currentAction.fadeOut(.2);next.reset().fadeIn(.2).play();rig.currentAction=next;}
+  rig.mixer.update(dt);return;
+ }
+ const walking=active&&rig===localRig&&(keys.w||keys.a||keys.s||keys.d||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright),stride=walking?Math.sin(t*.014)*.32:Math.sin(t*.002)*.025;
+ rig.torso.position.y=1.38+Math.sin(t*.006)*.018;rig.armL.rotation.x=stride;rig.armR.rotation.x=-stride;rig.legL.rotation.x=-stride;rig.legR.rotation.x=stride;rig.cape.rotation.z=Math.sin(t*.003)*.04;
+}
 function updateScene(dt,now){
  if(active&&localRig&&localPlayer){
   const p=localRig.root.position,move=movementVector(),speed=HEROES[selectedHero].speed;
@@ -598,10 +680,10 @@ function updateScene(dt,now){
   }
   if(now-pingAt>1800){pingAt=now;send({type:"ping",at:now});}
   const eye=new THREE.Vector3(p.x,p.y+1.62,p.z),dir=new THREE.Vector3(Math.sin(cameraYaw)*Math.cos(cameraPitch),Math.sin(cameraPitch),Math.cos(cameraYaw)*Math.cos(cameraPitch));camera.position.copy(eye);camera.lookAt(eye.clone().add(dir));camera.updateMatrixWorld();
-  animateRig(localRig,now);animateRig(opponentRig,now+600);
+  animateRig(localRig,now,dt);animateRig(opponentRig,now+600,dt);
  }else{
   camera.position.x=Math.sin(now*.00013)*2;camera.position.y=17;camera.position.z=19;camera.lookAt(0,0,0);
-  if(localRig)animateRig(localRig,now);if(opponentRig)animateRig(opponentRig,now+500);
+  if(localRig)animateRig(localRig,now,dt);if(opponentRig)animateRig(opponentRig,now+500,dt);
  }
  for(let i=bolts.length-1;i>=0;i--){
   const b=bolts[i];b.group.position.x+=b.vx*dt;b.group.position.z+=b.vz*dt;b.life-=dt;b.rot+=dt*8;b.group.rotation.z=Math.sin(b.rot)*.08;
