@@ -434,26 +434,44 @@ function specialEffect(x,z,heroKey,radius){
 }
 function toast(message){$("toast").textContent=message;$("toast").classList.remove("hide");clearTimeout(toast.timer);toast.timer=setTimeout(()=>$("toast").classList.add("hide"),1600);}
 function showPanel(id){["menu","queueScreen","endScreen"].forEach(k=>$(k).classList.toggle("hide",k!==id));}
-function updateProfile(){send({type:"profile",name:$("playerName").value,hero:selectedHero});}
-document.querySelectorAll(".hero").forEach(button=>button.addEventListener("click",()=>{selectedHero=button.dataset.hero;document.querySelectorAll(".hero").forEach(b=>b.classList.toggle("selected",b===button));updateProfile();}));
+function updateProfile(){send({type:"profile",name:$("playerName").value,hero:selectedHero,skin:playerData.equippedSkin});}
+document.querySelectorAll(".hero").forEach(button=>button.addEventListener("click",()=>{
+ selectedHero=button.dataset.hero;
+ document.querySelectorAll(".hero").forEach(b=>b.classList.toggle("selected",b===button));
+ updateLobbyHero();updateProfile();
+}));
+document.querySelectorAll("[data-tab]").forEach(button=>button.addEventListener("click",()=>setLobbyTab(button.dataset.tab)));
+$("skinShop").addEventListener("click",event=>{
+ const button=event.target.closest("[data-skin-action]");if(!button)return;
+ const key=button.dataset.skin,skin=SKINS[key];if(!skin)return;
+ if(button.dataset.skinAction==="buy"){
+  if(playerData.coins<skin.cost){toast("NOT ENOUGH RIFT COINS");return;}
+  playerData.coins-=skin.cost;playerData.ownedSkins.push(key);playerData.equippedSkin=key;
+  savePlayerData();toast(skin.name.toUpperCase()+" UNLOCKED");
+ }else{
+  playerData.equippedSkin=key;savePlayerData();toast(skin.name.toUpperCase()+" EQUIPPED");
+ }
+ updateWallet();renderSkinShop();updateProfile();
+ if(localRig)applySkinToRig(localRig,playerData.equippedSkin);
+});
 $("playerName").addEventListener("change",updateProfile);
 function connect(){
  if(socket&&socket.readyState===WebSocket.OPEN)return;
  if(socket&&socket.readyState===WebSocket.CONNECTING)return;
  const protocol=location.protocol==="https:"?"wss:":"ws:";
  socket=new WebSocket(protocol+"//"+location.host);
- socket.onopen=()=>{connected=true;updateProfile();$("menuStatus").textContent="Portal network connected. Choose a hero and enter when ready.";if(queueIntent)joinQueue();};
+ socket.onopen=()=>{connected=true;updateProfile();$("menuStatus").innerHTML='<i class="status-dot"></i> Arena network connected. Loadout saved.';if(queueIntent)joinQueue();};
  socket.onmessage=event=>{let m;try{m=JSON.parse(event.data)}catch{return}handleMessage(m);};
- socket.onerror=()=>{$("menuStatus").textContent="Could not connect to the portal network. Refresh and try again.";};
- socket.onclose=()=>{connected=false;active=false;inQueue=false;queueIntent=false;if(! $("endScreen").classList.contains("hide"))return;showPanel("menu");$("menuStatus").textContent="Connection lost. Reconnecting to the portal network...";setTimeout(connect,2200);};
+ socket.onerror=()=>{$("menuStatus").textContent="Could not connect to the arena network. Refresh and try again.";};
+ socket.onclose=()=>{connected=false;active=false;inQueue=false;queueIntent=false;clearTimeout(window.reconnectTimer);if(!$("endScreen").classList.contains("hide"))return;showPanel("menu");$("menuStatus").textContent="Connection lost. Reconnecting to the arena network...";window.reconnectTimer=setTimeout(connect,2200);};
 }
 function send(message){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(message));}
-function joinQueue(){if(!connected){queueIntent=true;connect();return;}queueIntent=false;inQueue=true;send({type:"queue-join",name:$("playerName").value,hero:selectedHero});showPanel("queueScreen");$("queueStatus").innerHTML='<span class="pulse"></span> Entering the public portal...';}
-function cancelQueue(){queueIntent=false;inQueue=false;send({type:"queue-leave"});showPanel("menu");$("menuStatus").textContent="You left matchmaking. Choose a hero and re-enter any time.";}
+function joinQueue(){if(!connected){queueIntent=true;connect();return;}queueIntent=false;inQueue=true;send({type:"queue-join",name:$("playerName").value,hero:selectedHero,skin:playerData.equippedSkin});showPanel("queueScreen");$("queueStatus").innerHTML='<span class="pulse"></span> Finding a player or building your CPU match...';}
+function cancelQueue(){queueIntent=false;inQueue=false;send({type:"queue-leave"});showPanel("menu");setLobbyTab("lobby");$("menuStatus").textContent="Matchmaking cancelled. Your loadout is ready.";}
 $("portalBtn").addEventListener("click",joinQueue);
 $("cancelQueue").addEventListener("click",cancelQueue);
 $("playAgain").addEventListener("click",joinQueue);
-$("backMenu").addEventListener("click",()=>{showPanel("menu");});
+$("backMenu").addEventListener("click",()=>{showPanel("menu");setLobbyTab("lobby");});
 function handleMessage(msg){
  if(msg.type==="connected"){connected=true;updateProfile();return;}
  if(msg.type==="lobby-stats"){ $("online").textContent=msg.online;$("searching").textContent=msg.searching;$("battles").textContent=msg.battles;return;}
@@ -473,18 +491,21 @@ function beginMatch(msg){
  opponent={x:msg.opponent.x,y:msg.opponent.y||0,z:msg.opponent.z,yaw:msg.opponent.yaw,targetX:msg.opponent.x,targetY:msg.opponent.y||0,targetZ:msg.opponent.z,targetYaw:msg.opponent.yaw};
  cameraYaw=localPlayer.yaw;verticalVelocity=0;grounded=true;
  if(localRig)scene.remove(localRig.root);if(opponentRig)scene.remove(opponentRig.root);
- localRig=makeHeroModel(selectedHero);opponentRig=makeHeroModel(msg.opponent.hero);
+ localRig=makeHeroModel(selectedHero);applySkinToRig(localRig,playerData.equippedSkin);opponentRig=makeHeroModel(msg.opponent.hero);applySkinToRig(opponentRig,msg.opponent.skin||"default");
  localRig.root.position.set(localPlayer.x,localPlayer.y,localPlayer.z);localRig.root.rotation.y=localPlayer.yaw;
  opponentRig.root.position.set(opponent.x,opponent.y,opponent.z);opponentRig.root.rotation.y=opponent.yaw;
  $("crosshair").style.display="block";
  hp=100;rivalHp=100;lastFire=0;lastUltimate=0;lastDash=0;updateHud();
- showPanel("menu");$("menu").classList.add("hide");toast("MATCH FOUND — "+HEROES[msg.opponent.hero].name.toUpperCase()+" INBOUND");
+ showPanel("menu");$("menu").classList.add("hide");toast((msg.opponent.isCpu?"CPU RIVAL — ":"MATCH FOUND — ")+HEROES[msg.opponent.hero].name.toUpperCase());
 }
 function endMatch(msg){
- active=false;matchId=null;$("crosshair").style.display="none";showPanel("endScreen");
+ active=false;matchId=null;$("crosshair").style.display="none";
+ const reward=msg.won?180:80;playerData.coins+=reward;savePlayerData();updateWallet();
+ showPanel("endScreen");
  $("resultTitle").textContent=msg.won?"VICTORY!":"DEFEATED";
- $("resultText").textContent=msg.reason==="opponent-left"?"Your opponent left the arena. The portal is open for another battle.":msg.won?"You won the Rift Arena! Your hero reigns supreme.":"Your rival won this round. Choose a new strategy and try again.";
- toast(msg.reason==="opponent-left"?"OPPONENT LEFT THE ARENA":msg.won?"ARENA VICTORY":"MATCH COMPLETE");
+ const outcome=msg.reason==="opponent-left"?"Your opponent left the arena.":msg.won?"You won the Rift Arena!":"Your rival won this round.";
+ $("resultText").textContent=outcome+" You earned "+reward+" Rift Coins.";
+ toast((msg.won?"ARENA VICTORY":"MATCH COMPLETE")+" · +"+reward+" COINS");
 }
 function updateHud(){
  $("hpText").textContent=Math.max(0,Math.ceil(hp))+" / 100";$("rivalHpText").textContent=Math.max(0,Math.ceil(rivalHp))+" / 100";
@@ -620,7 +641,7 @@ const clock=new THREE.Clock();
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.045),now=performance.now();updateScene(dt,now);renderer.render(scene,camera);}
 function resize(){const r=stage.getBoundingClientRect();camera.aspect=r.width/r.height;camera.updateProjectionMatrix();renderer.setSize(r.width,r.height,false);}
 window.addEventListener("resize",resize);resize();
-connect();animate();
+updateWallet();updateLobbyHero();renderSkinShop();setLobbyTab("lobby");connect();animate();
 </script>
 </body>
 </html>
