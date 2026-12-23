@@ -309,7 +309,7 @@ function buildArena(mapKey){
  const ring=(r,t,c,y=.06)=>{const o=add(new THREE.TorusGeometry(r,t,9,90),basic(c),0,y,0);o.rotation.x=Math.PI/2;return o;};
  const city=map==="rift-city",temple=map==="aether-temple",foundry=map==="ember-foundry";
  const floor=city?0x101c34:temple?0x97896b:foundry?0x211e24:0x263e31,bg=city?0x080f20:temple?0x344052:foundry?0x140f17:0x10251f,accent=city?0x65eaff:temple?0xffe6ad:foundry?0xff833d:0x9ff08b;
- scene.background.setHex(bg);scene.fog.color.setHex(bg);scene.fog.density=.014;
+ if(scene.background)scene.background.setHex(bg);else scene.background=new THREE.Color(bg);if(scene.fog)scene.fog.color.setHex(bg);else scene.fog=new THREE.FogExp2(bg,.014);scene.fog.density=.014;
  keyLight.color.setHex(temple?0xffedcf:foundry?0xffb27a:map==="verdant-wilds"?0xc7ffd0:0xd9eaff);hemiLight.color.setHex(temple?0xf3e3c4:map==="verdant-wilds"?0xb6edc0:0xb5d5ff);hemiLight.groundColor.setHex(foundry?0x41201b:map==="verdant-wilds"?0x182f22:0x1b2340);
  add(new THREE.PlaneGeometry(48,48),mat(floor,.4,.65),0,0,0,-Math.PI/2);
  const grid=new THREE.GridHelper(48,48,accent,city?0x23385b:temple?0x81785f:foundry?0x66382b:0x31553b);grid.position.y=.025;arenaGroup.add(grid);
@@ -530,7 +530,7 @@ function updateHud(){
 
 let mouseHeld=false;
 function updateAim(){mouseNdc.set(0,0);raycaster.setFromCamera(mouseNdc,camera);if(!raycaster.ray.intersectPlane(groundPlane,aim))aim.copy(camera.position).addScaledVector(raycaster.ray.direction,45);}
-canvas.addEventListener("pointerdown",e=>{if(!active)return;if(e.pointerType==="touch"){orbitingCamera=true;lastOrbitX=e.clientX;lastOrbitY=e.clientY;return;}if(e.button===0){if(document.pointerLockElement!==canvas)canvas.requestPointerLock?.();mouseHeld=true;fire();}});
+canvas.addEventListener("pointerdown",e=>{if(!active)return;if(e.pointerType==="touch"){orbitingCamera=true;lastOrbitX=e.clientX;lastOrbitY=e.clientY;mouseHeld=true;fire();return;}if(e.button===0){if(document.pointerLockElement!==canvas)canvas.requestPointerLock?.();mouseHeld=true;fire();}});
 canvas.addEventListener("pointermove",e=>{if(document.pointerLockElement===canvas){cameraYaw-=e.movementX*.0022;cameraPitch=THREE.MathUtils.clamp(cameraPitch-e.movementY*.0022,-.72,.72);}else if(orbitingCamera){const dx=e.clientX-lastOrbitX,dy=e.clientY-lastOrbitY;lastOrbitX=e.clientX;lastOrbitY=e.clientY;cameraYaw-=dx*.006;cameraPitch=THREE.MathUtils.clamp(cameraPitch-dy*.005,-.72,.72);}});
 canvas.addEventListener("pointerup",e=>{if(e.pointerType==="touch")orbitingCamera=false;if(e.button===0)mouseHeld=false;});canvas.addEventListener("pointercancel",()=>{orbitingCamera=false;mouseHeld=false;});canvas.addEventListener("contextmenu",e=>e.preventDefault());document.addEventListener("pointerlockchange",()=>{if(document.pointerLockElement!==canvas)mouseHeld=false;});
 window.addEventListener("keydown",e=>{
