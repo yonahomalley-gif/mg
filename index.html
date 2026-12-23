@@ -66,6 +66,24 @@ input:focus{border-color:#71e8ff;box-shadow:0 0 0 2px #71e8ff22}
 #toast{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:3;background:#0a1730ee;border:1px solid #58769e;border-radius:999px;padding:8px 13px;color:white;font-weight:800;font-size:10px;letter-spacing:.08em;pointer-events:none;white-space:nowrap;box-shadow:0 7px 28px #0006}
 #toast.hide{display:none}
 @media(max-width:720px){#app{padding:6px;gap:5px}.logo{width:33px;height:33px}header{gap:5px}.chip{font-size:9px;padding:5px 7px}.panel{padding:12px}.roster{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.hero{display:grid;grid-template-columns:48px 1fr;grid-template-rows:auto auto auto;column-gap:8px;padding:6px}.hero-portrait{grid-row:1/4;height:49px;margin:0}.hero-portrait span{font-size:25px}.hero b{align-self:end}.hero small{min-height:0}.hero .skill{margin-top:2px}.hud{gap:6px}.bar{width:83px}.keys{justify-content:flex-start;width:100%}.key{padding:5px 6px}.lead{font-size:11px}}
+
+/* Lobby command center */
+.panel.lobby-shell{width:min(1120px,100%);padding:0;max-height:100%;overflow:auto;border-color:#4b6794;background:linear-gradient(145deg,#101d37f5,#091328f8);box-shadow:0 24px 90px #000c}
+.lobby-topbar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 19px 12px;background:linear-gradient(100deg,#1a2d50,#111d37);border-bottom:1px solid #344d73}
+.lobby-brand{display:flex;align-items:center;gap:11px;min-width:0}.lobby-brand .eyebrow{font-size:8px;margin-bottom:3px}.lobby-title{font-size:20px;font-weight:1000;letter-spacing:.09em;color:#f2f7ff}
+.account-tools{display:flex;align-items:center;gap:12px}.coin-wallet{display:grid;grid-template-columns:auto auto;align-items:center;column-gap:6px;padding:6px 10px;border:1px solid #6c5c38;border-radius:10px;background:#2d281c}.coin-wallet span{grid-row:1/3;color:#ffd77b;font-size:20px}.coin-wallet strong{font-size:17px;color:#ffdc8b;line-height:1.05}.coin-wallet small{font-size:7px;letter-spacing:.12em;color:#c7ac72}.name-control label{display:block;font-size:8px;color:#91a9ce;letter-spacing:.15em;font-weight:900;margin-bottom:3px}.name-control input{width:118px;padding:7px 9px;font-size:11px}
+.lobby-nav{display:flex;align-items:center;gap:5px;padding:8px 18px;border-bottom:1px solid #2a3f62;background:#0d1930}.nav-tab{border:1px solid transparent;border-radius:8px;padding:9px 14px;background:transparent;color:#a9bddf;font-size:12px;font-weight:1000;letter-spacing:.08em;cursor:pointer}.nav-tab span{font-size:9px;margin-left:4px}.nav-tab.active{color:#90efff;background:#1a3554;border-color:#4a7898;box-shadow:inset 0 0 18px #66dcff12}.nav-tab:hover{color:#f4f8ff;border-color:#496486}.nav-spacer{flex:1}.network-pill{font-size:8px;letter-spacing:.12em;color:#8cc7c5}.network-pill i,.status-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#68ffc1;box-shadow:0 0 10px #68ffc1;margin-right:6px}
+.lobby-content{padding:17px 18px 13px}.tab-view.hide{display:none}.welcome-row,.tab-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px}.welcome-row h2,.tab-heading h2{font-size:clamp(23px,3vw,31px);margin:5px 0;letter-spacing:.02em}.welcome-row .lead,.tab-heading .lead{max-width:650px;font-size:11px;margin:0}.mode-label{flex:none;text-align:right;border:1px solid #536b8d;border-radius:10px;padding:9px 12px;background:#111f3a}.mode-label span{display:block;font-size:7px;color:#7ff0ca;letter-spacing:.15em;font-weight:1000}.mode-label strong{display:block;font-size:12px;letter-spacing:.08em;margin:4px 0}.mode-label small{font-size:8px;color:#9eb2d4;letter-spacing:.12em}
+.lobby-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(260px,.92fr);gap:12px}.champion-card,.quickplay-card{min-height:220px;border:1px solid #435e84;border-radius:14px;overflow:hidden;background:linear-gradient(135deg,#172948,#0c1830)}.champion-card{display:grid;grid-template-columns:minmax(160px,.84fr) 1fr;align-items:stretch}.champion-art{min-height:220px;position:relative;display:grid;place-items:center;overflow:hidden;background:radial-gradient(circle at 50% 43%,#68dfff32,transparent 55%),linear-gradient(150deg,#263f66,#121e37)}.hero-sigil{font-size:clamp(72px,9vw,112px);color:#a8f0ff;text-shadow:0 0 35px #6deaff90,0 8px 22px #000b;z-index:1}.art-orbit{position:absolute;width:160px;height:160px;border:1px solid #75eaff88;border-radius:50%;box-shadow:0 0 28px #6ceaff28,inset 0 0 30px #6ceaff17;transform:rotateX(62deg) rotateZ(-20deg)}.art-caption{position:absolute;bottom:12px;font-size:7px;letter-spacing:.2em;color:#b4d8ef}.champion-copy{padding:20px 16px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}.champion-copy h3,.quickplay-card h3{font-size:23px;letter-spacing:.08em;margin:5px 0}.champion-copy p,.quickplay-card p{font-size:10px;line-height:1.55;color:#b4c7e4;margin:4px 0 12px}.loadout-meta{display:flex;gap:9px;align-items:center;margin:0 0 13px}.loadout-meta span{font-size:7px;color:#91a8cd;letter-spacing:.13em}.loadout-meta strong{font-size:9px;color:#8deaff;letter-spacing:.08em}.champion-copy .btn{padding:8px 11px;font-size:9px}
+.quickplay-card{padding:17px 18px;display:flex;flex-direction:column;align-items:flex-start;background:radial-gradient(circle at 100% 0,#3a4b8844,transparent 45%),linear-gradient(145deg,#172c4e,#0c1730)}.quickplay-icon{font-size:29px;color:#94efff;margin:2px 0;text-shadow:0 0 18px #76edff77}.quickplay-card h3{font-size:21px}.quickplay-card p{max-width:420px;margin:0 0 11px}.match-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;width:100%;margin:0 0 12px}.match-facts>div{padding:7px 8px;border:1px solid #354e72;border-radius:8px;background:#0b1830}.match-facts small{display:block;font-size:7px;color:#91a7ca;letter-spacing:.1em}.match-facts strong{display:block;font-size:10px;margin-top:4px;color:#eaf4ff}.quickplay-card .portalBtn{width:100%;justify-content:center;padding:11px 15px}.quick-note{font-size:8px;color:#9ab1d6;margin-top:7px;align-self:center}
+.lobby-bottom-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:11px}.mini-card{display:flex;gap:9px;align-items:center;padding:10px;border:1px solid #31496d;border-radius:10px;background:#0d1a32}.mini-icon{flex:none;width:27px;height:27px;display:grid;place-items:center;border-radius:8px;background:#1d3554;color:#8deaff;font-size:15px}.mini-card b{display:block;font-size:8px;letter-spacing:.1em}.mini-card small{display:block;margin-top:4px;color:#9db2d4;font-size:8px;line-height:1.4}
+.selected-chip{flex:none;border:1px solid #405b7f;border-radius:9px;padding:8px 11px;font-size:8px;letter-spacing:.12em;color:#8ea8ce}.selected-chip strong{color:#8deaff;margin-left:7px}
+#tab-heroes .roster{margin:8px 0 13px}.hero-selection-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px;border-top:1px solid #304766;color:#a9c0e3;font-size:9px}.hero-selection-foot .btn{font-size:9px;padding:8px 12px}
+.skin-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.skin-card{border:1px solid #3e587e;border-radius:12px;padding:10px;background:linear-gradient(160deg,#182a49,#0d1930);min-width:0}.skin-swatch{height:78px;border-radius:8px;margin-bottom:9px;display:grid;place-items:center;position:relative;overflow:hidden;background:radial-gradient(circle at 50% 40%,var(--skin-accent),transparent 48%),linear-gradient(130deg,var(--skin-body),#101a31)}.skin-swatch:after{content:"";position:absolute;width:76px;height:76px;border:1px solid #ffffff66;border-radius:50%;transform:rotateX(60deg)}.skin-swatch span{font-size:35px;color:#fff;text-shadow:0 0 19px var(--skin-accent);z-index:1}.skin-card h3{font-size:11px;letter-spacing:.07em;margin:4px 0}.skin-card p{font-size:8px;color:#9fb4d7;min-height:25px;line-height:1.4;margin:4px 0 9px}.skin-price{font-size:9px;color:#f5d48b;margin-bottom:8px}.skin-card .btn{width:100%;padding:8px 7px;font-size:8px}.skin-card .btn.alt{border-color:#496385}.skin-card .btn.equipped{border-color:#4f9e8e;color:#8ef1c4;background:#16352f}
+.store-footnote{font-size:8px;color:#829abd;margin-top:12px}.lobby-statusbar{display:flex;justify-content:space-between;gap:10px;padding:9px 18px;border-top:1px solid #2a405f;background:#0a152a;color:#90a6c8;font-size:8px;letter-spacing:.08em}.lobby-statusbar #menuStatus{color:#afc5e7}
+@media(max-width:760px){.lobby-topbar{padding:10px;align-items:flex-start}.lobby-title{font-size:15px}.account-tools{gap:6px}.coin-wallet{padding:5px 7px}.coin-wallet strong{font-size:14px}.name-control input{width:85px}.lobby-nav{padding:7px 9px;gap:2px}.nav-tab{padding:8px 9px;font-size:10px}.nav-tab span{font-size:8px}.network-pill{display:none}.lobby-content{padding:12px}.welcome-row,.tab-heading{align-items:flex-start}.mode-label{padding:7px}.lobby-grid{grid-template-columns:1fr}.champion-card{min-height:175px;grid-template-columns:.8fr 1fr}.champion-art{min-height:175px}.hero-sigil{font-size:76px}.champion-copy{padding:12px}.champion-copy h3{font-size:19px}.quickplay-card{padding:14px}.lobby-bottom-cards{grid-template-columns:1fr}.skin-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.lobby-statusbar{padding:8px 11px}.tab-heading .selected-chip{font-size:7px}}
+@media(max-width:450px){.lobby-brand .eyebrow{font-size:6px}.lobby-brand .logo{width:31px;height:31px}.account-tools{flex-direction:column;align-items:flex-end}.coin-wallet{grid-template-columns:auto auto}.name-control label{display:none}.name-control input{width:90px}.welcome-row{flex-direction:column}.mode-label{text-align:left}.champion-card{grid-template-columns:1fr}.champion-art{min-height:120px}.art-orbit{width:112px;height:112px}.champion-copy{padding:12px}.match-facts strong{font-size:9px}.selected-chip{display:none}}
+
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js"}}</script>
 </head>
@@ -73,17 +91,53 @@ input:focus{border-color:#71e8ff;box-shadow:0 0 0 2px #71e8ff22}
 <div id="app">
 <header>
   <div class="brand"><div class="logo">✦</div><div><h1>Power Clash 3D</h1><div class="sub">Portal Arena · Superpowered Showdown</div></div></div>
-  <div class="topstats"><span class="chip"><span class="pulse"></span><strong id="online">1</strong> ONLINE</span><span class="chip"><strong id="searching">0</strong> SEARCHING</span><span class="chip"><strong id="battles">0</strong> BATTLES</span></div>
+  <div class="topstats"><span class="chip"><span class="pulse"></span><strong id="online">1</strong> ONLINE</span><span class="chip"><strong id="searching">0</strong> SEARCHING</span><span class="chip"><strong id="battles">0</strong> BATTLES</span><span class="chip coin-chip">✧ <strong id="walletCoinsTop">700</strong> COINS</span></div>
 </header>
 <div id="stage">
   <canvas id="game"></canvas>
   <div id="crosshair"><i></i></div>
   <div id="toast" class="hide"></div>
-  <section id="menu" class="overlay">
-    <div class="panel">
-      <div class="eyebrow">The rift network is active</div>
-      <h2>Choose your champion.</h2>
-      <p class="lead">Pick your fighter, then step through the portal. You'll be matched automatically with another player — no room codes, no invites required.</p>
+<section id="menu" class="overlay">
+<div class="panel lobby-shell">
+  <div class="lobby-topbar">
+    <div class="lobby-brand"><div class="logo">✦</div><div><div class="eyebrow">POWER CLASH 3D · COMMAND NETWORK</div><div class="lobby-title">HERO OPERATIONS</div></div></div>
+    <div class="account-tools">
+      <div class="coin-wallet"><span>✧</span><strong id="walletCoins">700</strong><small>RIFT COINS</small></div>
+      <div class="name-control"><label for="playerName">CALLSIGN</label><input id="playerName" value="PLAYER" maxlength="14" autocomplete="nickname"></div>
+    </div>
+  </div>
+  <nav class="lobby-nav">
+    <button class="nav-tab active" data-tab="lobby">⌂ <span>LOBBY</span></button>
+    <button class="nav-tab" data-tab="heroes">✦ <span>HEROES</span></button>
+    <button class="nav-tab" data-tab="store">◇ <span>SKIN VAULT</span></button>
+    <div class="nav-spacer"></div><div class="network-pill"><i></i> NETWORK ONLINE</div>
+  </nav>
+  <div class="lobby-content">
+    <section id="tab-lobby" class="tab-view">
+      <div class="welcome-row">
+        <div><div class="eyebrow">RIFT SECTOR 07 · ACCESS GRANTED</div><h2>READY FOR THE RIFT?</h2><p class="lead">Choose your champion, customize your look, then enter a live arena. CPU rivals keep the action moving while the network fills.</p></div>
+        <div class="mode-label"><span>LIVE MODE</span><strong>SOLO SKIRMISH</strong><small>1V1 · CPU RIVAL</small></div>
+      </div>
+      <div class="lobby-grid">
+        <div class="champion-card">
+          <div class="champion-art"><div class="art-orbit"></div><div id="selectedHeroIcon" class="hero-sigil">☀</div><div class="art-caption">CURRENT CHAMPION</div></div>
+          <div class="champion-copy"><div class="eyebrow">YOUR ACTIVE LOADOUT</div><h3 id="selectedHeroName">SOLARIS</h3><p id="selectedHeroDesc">Solar blasts and radiant explosions.</p><div class="loadout-meta"><span>ULTIMATE</span><strong id="selectedHeroSkill">SUPERNOVA</strong></div><button class="btn alt" data-tab="heroes">RETURN TO LOBBY ↗</button></div>
+        </div>
+        <div class="quickplay-card">
+          <div class="eyebrow">MATCH TERMINAL · QUICK PLAY</div><div class="quickplay-icon">⚔</div><h3>ENTER THE ARENA</h3>
+          <p>Fight a server-controlled CPU champion. Your rival moves, jumps, attacks and uses abilities. Win to earn Rift Coins.</p>
+          <div class="match-facts"><div><small>FORMAT</small><strong>1 vs 1</strong></div><div><small>OPPONENT</small><strong>CPU HERO</strong></div><div><small>WIN REWARD</small><strong>+180 ✧</strong></div></div>
+          <button id="portalBtn" class="btn portalBtn"><span class="portalIcon"></span> FIND MATCH</button><div class="quick-note">NO ROOM CODES · CPU FILL ENABLED</div>
+        </div>
+      </div>
+      <div class="lobby-bottom-cards">
+        <div class="mini-card"><span class="mini-icon">✧</span><div><b>RIFT COIN PAYOUTS</b><small>Earn 180 for a win or 80 for completing a match.</small></div></div>
+        <div class="mini-card"><span class="mini-icon">◇</span><div><b>COSMETIC LOADOUTS</b><small>Unlock appearance-only skins in the Skin Vault.</small></div></div>
+        <div class="mini-card"><span class="mini-icon">⚡</span><div><b>ARENA TRAINING</b><small>Practice jumping, dashing, aiming and ultimates.</small></div></div>
+      </div>
+    </section>
+    <section id="tab-heroes" class="tab-view hide">
+      <div class="tab-heading"><div><div class="eyebrow">CHAMPION DATABASE</div><h2>SELECT YOUR HERO</h2><p class="lead">Eight original champions. Choose the abilities and movement style that fit your approach.</p></div><div class="selected-chip">SELECTED <strong id="heroTabSelected">SOLARIS</strong></div></div>
       <div class="roster" id="roster">
         <button class="hero selected" data-hero="solaris"><div class="hero-portrait" style="--hero-color:#bd6d32"><span>☀</span></div><b>Solaris</b><small>Solar blasts and radiant explosions.</small><span class="skill">Q · Supernova</span></button>
         <button class="hero" data-hero="bulwark"><div class="hero-portrait" style="--hero-color:#247d91"><span>⬟</span></div><b>Bulwark</b><small>Armored guardian with crushing force.</small><span class="skill">Q · Seismic pulse</span></button>
@@ -94,20 +148,24 @@ input:focus{border-color:#71e8ff;box-shadow:0 0 0 2px #71e8ff22}
         <button class="hero" data-hero="verdant"><div class="hero-portrait" style="--hero-color:#42864f"><span>❧</span></div><b>Verdant</b><small>Living vines and thorn volleys.</small><span class="skill">Q · Wild bloom</span></button>
         <button class="hero" data-hero="shadowflare"><div class="hero-portrait" style="--hero-color:#513e83"><span>◐</span></div><b>Shadowflare</b><small>Dark energy and eclipse waves.</small><span class="skill">Q · Nightfall</span></button>
       </div>
-      <div class="formrow">
-        <div class="field"><label for="playerName">Hero name</label><input id="playerName" value="PLAYER" maxlength="14" autocomplete="nickname"></div>
-        <button id="portalBtn" class="btn portalBtn"><span class="portalIcon"></span> ENTER PORTAL</button>
-      </div>
-      <div id="menuStatus" class="status">Choose your hero and enter the public matchmaking portal.</div>
-    </div>
-  </section>
+      <div class="hero-selection-foot"><span id="heroSelectionStatus">SOLARIS is ready to deploy.</span><button class="btn" data-tab="lobby">BACK TO LOBBY</button></div>
+    </section>
+    <section id="tab-store" class="tab-view hide">
+      <div class="tab-heading"><div><div class="eyebrow">COSMETIC COLLECTION</div><h2>THE SKIN VAULT</h2><p class="lead">Spend Rift Coins on appearance-only armor palettes. Your owned skins stay saved in this browser.</p></div><div class="selected-chip">WALLET <strong id="storeWalletCoins">700 ✧</strong></div></div>
+      <div id="skinShop" class="skin-grid"></div>
+      <div class="store-footnote">Rift Coins are fictional in-game points. Skins do not change hero damage, speed or health.</div>
+    </section>
+  </div>
+  <div class="lobby-statusbar"><span id="menuStatus"><i class="status-dot"></i> Connecting to the arena network...</span><span>POWER CLASH // SEASON 01</span></div>
+</div>
+</section>
   <section id="queueScreen" class="overlay hide">
     <div class="panel narrow">
-      <div class="eyebrow">Public matchmaking</div>
-      <h2>Searching for a rival</h2>
+      <div class="eyebrow">Solo skirmish matchmaking</div>
+      <h2>Preparing your arena</h2>
       <div class="queueVisual"><span>✦</span></div>
-      <p class="lead">Your portal is open. You'll enter the arena as soon as another hero joins the queue.</p>
-      <div id="queueStatus" class="status"><span class="pulse"></span> Looking for an opponent...</div>
+      <p class="lead">Your match is being assembled. A CPU champion will fill the rival slot if no player is waiting.</p>
+      <div id="queueStatus" class="status"><span class="pulse"></span> Finding a rival...</div>
       <div class="status"><strong id="queueCount">1</strong> hero searching · <strong id="queueOnline">1</strong> online</div>
       <div class="row" style="margin-top:13px"><button id="cancelQueue" class="btn alt">CANCEL</button></div>
     </div>
@@ -117,7 +175,7 @@ input:focus{border-color:#71e8ff;box-shadow:0 0 0 2px #71e8ff22}
       <div class="eyebrow">Rift arena report</div>
       <h2 id="resultTitle">Victory!</h2>
       <p id="resultText" class="lead">The arena has a new champion.</p>
-      <div class="row"><button id="playAgain" class="btn">ENTER PORTAL AGAIN</button><button id="backMenu" class="btn alt">CHANGE HERO</button></div>
+      <div class="row"><button id="playAgain" class="btn">PLAY AGAIN</button><button id="backMenu" class="btn alt">CHANGE HERO</button></div>
     </div>
   </section>
 </div>
