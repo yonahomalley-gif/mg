@@ -45,7 +45,7 @@ function removeFromQueue(ws) {
   if (i>=0) queue.splice(i,1);
 }
 function publicPlayer(player) {
-  return { id:player.id, name:player.name, hero:player.hero, x:player.x, z:player.z, yaw:player.yaw, hp:player.hp };
+  return { id:player.id, name:player.name, hero:player.hero, x:player.x, y:player.y, z:player.z, yaw:player.yaw, hp:player.hp };
 }
 function lobbyStatus(ws, message="Searching for a challenger...") {
   send(ws,{type:"queue-status",message,searching:queue.length,online:wss.clients.size});
@@ -79,8 +79,8 @@ function pairPlayers() {
     const pa=a.player, pb=b.player;
     const id="rift-"+Math.random().toString(36).slice(2,10);
     const match={id,finished:false,players:new Map()};
-    Object.assign(pa,{x:-6,z:0,yaw:Math.PI/2,hp:100,ready:true,lastShot:0,lastUltimate:0});
-    Object.assign(pb,{x:6,z:0,yaw:-Math.PI/2,hp:100,ready:true,lastShot:0,lastUltimate:0});
+    Object.assign(pa,{x:-6,y:0,z:0,yaw:Math.PI/2,hp:100,ready:true,lastShot:0,lastUltimate:0});
+    Object.assign(pb,{x:6,y:0,z:0,yaw:-Math.PI/2,hp:100,ready:true,lastShot:0,lastUltimate:0});
     match.players.set(a,pa); match.players.set(b,pb);
     matches.set(id,match); a.matchId=id; b.matchId=id;
     send(a,{type:"match-start",matchId:id,you:publicPlayer(pa),opponent:publicPlayer(pb)});
@@ -93,7 +93,7 @@ function checkHit(shooter,target,dx,dz) {
   const vx=target.x-shooter.x, vz=target.z-shooter.z;
   const along=vx*dx+vz*dz;
   const side=Math.abs(vx*dz-vz*dx);
-  return along>0.5 && along<17 && side<1.05;
+  return along>0.5 && along<17 && side<1.05 && Math.abs((target.y||0)-(shooter.y||0))<1.35;
 }
 
 wss.on("connection", ws => {
@@ -138,8 +138,8 @@ wss.on("connection", ws => {
     const [otherWs,other]=otherEntry;
 
     if (msg.type==="state") {
-      me.x=number(msg.x,me.x); me.z=number(msg.z,me.z); me.yaw=number(msg.yaw,me.yaw);
-      send(otherWs,{type:"opponent-state",player:{id:me.id,x:me.x,z:me.z,yaw:me.yaw,hp:me.hp}});
+      me.x=number(msg.x,me.x); me.y=number(msg.y,me.y); me.z=number(msg.z,me.z); me.yaw=number(msg.yaw,me.yaw);
+      send(otherWs,{type:"opponent-state",player:{id:me.id,x:me.x,y:me.y,z:me.z,yaw:me.yaw,hp:me.hp}});
       return;
     }
     if (msg.type==="shoot") {
@@ -148,7 +148,7 @@ wss.on("connection", ws => {
       me.lastShot=now;
       let dx=number(msg.dx), dz=number(msg.dz), len=Math.hypot(dx,dz)||1;
       dx/=len; dz/=len;
-      send(otherWs,{type:"projectile",x:me.x,z:me.z,dx,dz,hero:me.hero});
+      send(otherWs,{type:"projectile",x:me.x,y:me.y,z:me.z,dx,dz,hero:me.hero});
       if (checkHit(me,other,dx,dz)) {
         other.hp=Math.max(0,other.hp-def.damage);
         send(ws,{type:"health",mine:me.hp,opponent:other.hp});
@@ -165,7 +165,7 @@ wss.on("connection", ws => {
       me.lastUltimate=now;
       const radius=def.radius;
       send(otherWs,{type:"ultimate-effect",x:me.x,z:me.z,hero:me.hero,radius});
-      if (Math.hypot(other.x-me.x,other.z-me.z)<=radius) {
+      if (Math.hypot(other.x-me.x,other.y-me.y,other.z-me.z)<=radius) {
         other.hp=Math.max(0,other.hp-def.ultimate);
         send(ws,{type:"health",mine:me.hp,opponent:other.hp});
         send(otherWs,{type:"health",mine:other.hp,opponent:me.hp});
