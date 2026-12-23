@@ -428,7 +428,7 @@ function updateScene(dt,now){
  }
  for(let i=effects.length-1;i>=0;i--){
   const e=effects[i];e.life-=dt;
-  if(e.type==="ring"){const scale=1+(1-e.life/.8)*e.maxSize;e.group.scale.set(scale,scale,scale);e.group.children[0].material.opacity=Math.max(0,e.life/.8);}
+  if(e.type==="ring"){const progress=1-e.life/e.duration;const scale=1+progress*e.maxSize;e.group.scale.set(scale,scale,scale);e.group.children[0].material.opacity=Math.max(0,e.life/e.duration);}
   if(e.type==="portal"){e.mesh.rotation.z+=dt*e.spin;e.mesh.material.opacity=Math.max(0,e.life/.8);}
   if(e.type==="line")e.line.material.opacity=Math.max(0,e.life/.28);
   if(e.type==="mesh")e.mesh.material.opacity=Math.max(0,e.life/.9);
