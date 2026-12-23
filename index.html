@@ -336,6 +336,7 @@ function handleMessage(msg){
  if(msg.type==="match-start"){beginMatch(msg);return;}
  if(msg.type==="opponent-state"){if(opponentRig){opponent.targetX=msg.player.x;opponent.targetZ=msg.player.z;opponent.targetYaw=msg.player.yaw;}return;}
  if(msg.type==="projectile"){createProjectile(msg.hero,msg.x,msg.z,msg.dx,msg.dz);return;}
+ if(msg.type==="hit-effect"){impact(msg.x,msg.z,msg.hero);return;}
  if(msg.type==="ultimate-effect"){specialEffect(msg.x,msg.z,msg.hero,msg.radius);return;}
  if(msg.type==="health"){hp=msg.mine;rivalHp=msg.opponent;updateHud();return;}
  if(msg.type==="match-end"){endMatch(msg);return;}
