@@ -105,7 +105,7 @@ function pairPlayers() {
     matches.set(id,match); a.matchId=id; b.matchId=id;
     const arenaMap=cleanMap(pa.map);
     send(a,{type:"match-start",matchId:id,map:arenaMap,you:publicPlayer(pa),opponent:publicPlayer(pb)});
-    send(b,{type:"match-start",matchId:id,map:arenaMap,you:publicPlayer(pa),opponent:publicPlayer(pa)});
+    send(b,{type:"match-start",matchId:id,map:arenaMap,you:publicPlayer(pb),opponent:publicPlayer(pa)});
   }
   for (const ws of queue) lobbyStatus(ws,"Portal open — matching you with another player or a CPU rival...");
   broadcastStats();
