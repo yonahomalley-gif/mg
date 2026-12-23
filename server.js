@@ -4,120 +4,176 @@ import path from "node:path";
 import { WebSocketServer, WebSocket } from "ws";
 
 const PORT = Number(process.env.PORT || 10000);
-const rooms = new Map();
 const root = process.cwd();
-const mime = { ".html":"text/html; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".css":"text/css; charset=utf-8" };
+const queue = [];
+const matches = new Map();
+const HEROES = {
+  solaris:    { damage: 12, rate: 270, ultimate: 27, radius: 6.5 },
+  bulwark:    { damage: 18, rate: 470, ultimate: 34, radius: 8.0 },
+  voltstrike: { damage: 8,  rate: 155, ultimate: 23, radius: 6.0 },
+  frostbyte:  { damage: 11, rate: 340, ultimate: 28, radius: 7.0 },
+  riftwalker: { damage: 10, rate: 310, ultimate: 30, radius: 7.5 },
+  tidecaller: { damage: 10, rate: 240, ultimate: 26, radius: 7.0 },
+  verdant:    { damage: 13, rate: 380, ultimate: 29, radius: 7.5 },
+  shadowflare:{ damage: 9,  rate: 220, ultimate: 31, radius: 6.5 }
+};
 
+const mime = { ".html":"text/html; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".css":"text/css; charset=utf-8" };
 const server = http.createServer((req,res) => {
   const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
-  const requested = pathname === "/" ? "/index.html" : pathname;
-  const file = path.resolve(root, "." + requested);
+  const file = path.resolve(root, "." + (pathname === "/" ? "/index.html" : pathname));
   if (!file.startsWith(root + path.sep)) { res.writeHead(403); return res.end("Forbidden"); }
   fs.readFile(file, (err,data) => {
     if (err) { res.writeHead(404); return res.end("Not found"); }
-    res.writeHead(200, { "Content-Type": mime[path.extname(file)] || "application/octet-stream" });
+    res.writeHead(200, { "Content-Type": mime[path.extname(file)] || "application/octet-stream", "Cache-Control":"no-store" });
     res.end(data);
   });
 });
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
 
-function send(ws,data) { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); }
-function roomOf(ws) { return ws.code ? rooms.get(ws.code) : null; }
-function others(room, ws, data) { for (const client of room.keys()) if (client !== ws) send(client,data); }
-function safeName(v) { return String(v || "PLAYER").replace(/[^a-z0-9 _-]/gi,"").trim().slice(0,14) || "PLAYER"; }
-function safeHero(v) { return ["solaris","bulwark","voltstrike"].includes(v) ? v : "solaris"; }
-function num(v, fallback=0) { const n=Number(v); return Number.isFinite(n) ? Math.max(-30,Math.min(30,n)) : fallback; }
-function code() { const chars="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let c; do { c=Array.from({length:6},()=>chars[Math.floor(Math.random()*chars.length)]).join(""); } while(rooms.has(c)); return c; }
-function publicPlayers(room) { return [...room.values()].map(p=>({id:p.id,name:p.name,hero:p.hero})); }
-function leave(ws) {
-  const c=ws.code; ws.code=null;
-  if (!c) return;
-  const room=rooms.get(c); if (!room) return;
-  room.delete(ws);
-  for (const client of room.keys()) send(client,{type:"peer-left"});
-  if (!room.size) rooms.delete(c);
+function send(ws, data) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); }
+function broadcastStats() {
+  for (const client of wss.clients) if (client.readyState === WebSocket.OPEN) {
+    send(client, { type:"lobby-stats", online:wss.clients.size, searching:queue.filter(p=>p.readyState===WebSocket.OPEN).length, battles:matches.size });
+  }
 }
-function playerPair(room,ws) {
-  const me=room.get(ws); const other=[...room.entries()].find(([client])=>client!==ws);
-  return {me, other:other?.[1], otherWs:other?.[0]};
+function cleanName(value) { return String(value || "PLAYER").replace(/[^a-z0-9 _-]/gi,"").trim().slice(0,14) || "PLAYER"; }
+function cleanHero(value) { return Object.hasOwn(HEROES,value) ? value : "solaris"; }
+function number(value, fallback=0) { const n=Number(value); return Number.isFinite(n) ? Math.max(-25,Math.min(25,n)) : fallback; }
+function removeFromQueue(ws) {
+  const i=queue.indexOf(ws);
+  if (i>=0) queue.splice(i,1);
 }
-function dist(a,b) { return Math.hypot(a.x-b.x,a.z-b.z); }
+function publicPlayer(player) {
+  return { id:player.id, name:player.name, hero:player.hero, x:player.x, z:player.z, yaw:player.yaw, hp:player.hp };
+}
+function lobbyStatus(ws, message="Searching for a challenger...") {
+  send(ws,{type:"queue-status",message,searching:queue.length,online:wss.clients.size});
+}
+function finishMatch(match, winnerId, reason="knockout") {
+  if (!match || match.finished) return;
+  match.finished=true;
+  for (const [client,player] of match.players) {
+    send(client,{type:"match-end",won:player.id===winnerId,reason});
+    client.matchId=null;
+    client.player=null;
+  }
+  matches.delete(match.id);
+  broadcastStats();
+}
+function disconnect(ws) {
+  removeFromQueue(ws);
+  const match=ws.matchId ? matches.get(ws.matchId) : null;
+  if (match && !match.finished) {
+    const other=[...match.players.entries()].find(([client])=>client!==ws);
+    if (other) finishMatch(match,other[1].id,"opponent-left");
+    else matches.delete(match.id);
+  }
+  ws.matchId=null;
+  broadcastStats();
+}
+function pairPlayers() {
+  while (queue.length>=2) {
+    const a=queue.shift(), b=queue.shift();
+    if (!a || !b || a.readyState!==WebSocket.OPEN || b.readyState!==WebSocket.OPEN) continue;
+    if (a.matchId || b.matchId) continue;
+    const pa=a.player, pb=b.player;
+    const id="rift-"+Math.random().toString(36).slice(2,10);
+    const match={id,finished:false,players:new Map()};
+    Object.assign(pa,{x:-6,z:0,yaw:Math.PI/2,hp:100,ready:true,lastShot:0,lastUltimate:0});
+    Object.assign(pb,{x:6,z:0,yaw:-Math.PI/2,hp:100,ready:true,lastShot:0,lastUltimate:0});
+    match.players.set(a,pa); match.players.set(b,pb);
+    matches.set(id,match); a.matchId=id; b.matchId=id;
+    send(a,{type:"match-start",matchId:id,you:publicPlayer(pa),opponent:publicPlayer(pb)});
+    send(b,{type:"match-start",matchId:id,you:publicPlayer(pb),opponent:publicPlayer(pa)});
+  }
+  for (const ws of queue) lobbyStatus(ws,"Portal is open — waiting for another hero...");
+  broadcastStats();
+}
+function checkHit(shooter,target,dx,dz) {
+  const vx=target.x-shooter.x, vz=target.z-shooter.z;
+  const along=vx*dx+vz*dz;
+  const side=Math.abs(vx*dz-vz*dx);
+  return along>0.5 && along<17 && side<1.05;
+}
 
 wss.on("connection", ws => {
   ws.id=Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4);
+  ws.player={id:ws.id,name:"PLAYER",hero:"solaris",x:0,z:0,yaw:0,hp:100,lastShot:0,lastUltimate:0};
+  send(ws,{type:"connected"});
+  broadcastStats();
+
   ws.on("message", raw => {
-    let m; try { m=JSON.parse(raw.toString()); } catch { return; }
-    if (!m || typeof m.type!=="string") return;
-    if (m.type==="create") {
-      leave(ws);
-      const c=code(), p={id:ws.id,name:safeName(m.name),hero:safeHero(m.hero),ready:false,x:-6,z:0,yaw:0,hp:100};
-      const room=new Map([[ws,p]]); rooms.set(c,room); ws.code=c;
-      send(ws,{type:"room",code:c,id:ws.id,players:[]}); return;
-    }
-    if (m.type==="join") {
-      leave(ws);
-      const c=String(m.code||"").toUpperCase().trim(), room=rooms.get(c);
-      if (!room) return send(ws,{type:"error",message:"Room not found. Check the code and try again."});
-      if (room.size>=2) return send(ws,{type:"error",message:"That room is full."});
-      const p={id:ws.id,name:safeName(m.name),hero:safeHero(m.hero),ready:false,x:6,z:0,yaw:Math.PI,hp:100};
-      room.set(ws,p); ws.code=c;
-      const peer=publicPlayers(room).find(x=>x.id!==ws.id);
-      send(ws,{type:"room",code:c,id:ws.id,players:peer?[peer]:[]});
-      others(room,ws,{type:"peer-joined",player:{id:p.id,name:p.name,hero:p.hero}}); return;
-    }
-    const room=roomOf(ws); if (!room) return;
-    const {me,other,otherWs}=playerPair(room,ws); if (!me) return;
-    if (m.type==="ready") {
-      me.ready=true;
-      if (otherWs) send(otherWs,{type:"peer-ready"});
-      if (room.size===2 && [...room.values()].every(p=>p.ready)) {
-        for (const client of room.keys()) send(client,{type:"start",players:publicPlayers(room)});
-      }
+    let msg; try { msg=JSON.parse(raw.toString()); } catch { return; }
+    if (!msg || typeof msg.type!=="string") return;
+
+    if (msg.type==="profile") {
+      ws.player.name=cleanName(msg.name);
+      ws.player.hero=cleanHero(msg.hero);
+      if (!ws.matchId) send(ws,{type:"profile-ok"});
       return;
     }
-    if (m.type==="state") {
-      me.x=num(m.x,me.x); me.z=num(m.z,me.z); me.yaw=num(m.yaw,me.yaw);
-      others(room,ws,{type:"state",player:{id:me.id,x:me.x,z:me.z,yaw:me.yaw,hp:me.hp}});
+    if (msg.type==="queue-join") {
+      if (ws.matchId) return;
+      removeFromQueue(ws);
+      ws.player.name=cleanName(msg.name || ws.player.name);
+      ws.player.hero=cleanHero(msg.hero || ws.player.hero);
+      if (!queue.includes(ws)) queue.push(ws);
+      lobbyStatus(ws,"Portal entered — finding an opponent...");
+      pairPlayers();
       return;
     }
-    if (m.type==="shoot") {
-      const x=num(m.x,me.x), z=num(m.z,me.z), dx=num(m.dx), dz=num(m.dz);
-      others(room,ws,{type:"bolt",x,z,dx,dz,hero:me.hero});
-      if (other) {
-        const vx=other.x-x, vz=other.z-z, t=vx*dx+vz*dz, side=Math.abs(vx*dz-vz*dx);
-        if (t>0.5 && t<16 && side<1.0) {
-          const damage=me.hero==="bulwark"?18:me.hero==="voltstrike"?8:12;
-          other.hp=Math.max(0,other.hp-damage);
-          send(otherWs,{type:"health",mine:other.hp,opponent:me.hp});
-          send(ws,{type:"health",mine:me.hp,opponent:other.hp});
-          if (other.hp===0) {
-            send(ws,{type:"result",won:true});
-            send(otherWs,{type:"result",won:false});
-            me.ready=false; other.ready=false;
-          }
-        }
-      }
+    if (msg.type==="queue-leave") {
+      removeFromQueue(ws);
+      lobbyStatus(ws,"You left the portal queue.");
+      broadcastStats();
       return;
     }
-    if (m.type==="ultimate") {
-      if (other && dist(me,other)<(me.hero==="bulwark"?8:6.5)) {
-        const damage=me.hero==="bulwark"?32:me.hero==="voltstrike"?23:26;
-        other.hp=Math.max(0,other.hp-damage);
-        send(otherWs,{type:"health",mine:other.hp,opponent:me.hp});
+    if (msg.type==="ping") { send(ws,{type:"pong",at:msg.at}); return; }
+
+    const match=ws.matchId ? matches.get(ws.matchId) : null;
+    if (!match || match.finished) return;
+    const me=match.players.get(ws);
+    const otherEntry=[...match.players.entries()].find(([client])=>client!==ws);
+    if (!me || !otherEntry) return;
+    const [otherWs,other]=otherEntry;
+
+    if (msg.type==="state") {
+      me.x=number(msg.x,me.x); me.z=number(msg.z,me.z); me.yaw=number(msg.yaw,me.yaw);
+      send(otherWs,{type:"opponent-state",player:{id:me.id,x:me.x,z:me.z,yaw:me.yaw,hp:me.hp}});
+      return;
+    }
+    if (msg.type==="shoot") {
+      const def=HEROES[me.hero], now=Date.now();
+      if (now-me.lastShot<def.rate) return;
+      me.lastShot=now;
+      let dx=number(msg.dx), dz=number(msg.dz), len=Math.hypot(dx,dz)||1;
+      dx/=len; dz/=len;
+      send(otherWs,{type:"projectile",x:me.x,z:me.z,dx,dz,hero:me.hero});
+      if (checkHit(me,other,dx,dz)) {
+        other.hp=Math.max(0,other.hp-def.damage);
         send(ws,{type:"health",mine:me.hp,opponent:other.hp});
-        if (other.hp===0) {
-          send(ws,{type:"result",won:true});
-          send(otherWs,{type:"result",won:false});
-          me.ready=false; other.ready=false;
-        }
+        send(otherWs,{type:"health",mine:other.hp,opponent:me.hp});
+        if (other.hp<=0) finishMatch(match,me.id);
       }
-      const payload={type:"pulse",x:me.x,z:me.z,hero:me.hero};
-      for (const client of room.keys()) send(client,payload);
       return;
     }
-    if (m.type==="ping") { send(ws,{type:"pong",at:m.at}); return; }
+    if (msg.type==="ultimate") {
+      const def=HEROES[me.hero], now=Date.now();
+      if (now-me.lastUltimate<9000) return;
+      me.lastUltimate=now;
+      const radius=def.radius;
+      for (const client of match.players.keys()) send(client,{type:"ultimate-effect",x:me.x,z:me.z,hero:me.hero,radius});
+      if (Math.hypot(other.x-me.x,other.z-me.z)<=radius) {
+        other.hp=Math.max(0,other.hp-def.ultimate);
+        send(ws,{type:"health",mine:me.hp,opponent:other.hp});
+        send(otherWs,{type:"health",mine:other.hp,opponent:me.hp});
+        if (other.hp<=0) finishMatch(match,me.id);
+      }
+    }
   });
-  ws.on("close",()=>leave(ws));
-  ws.on("error",()=>leave(ws));
+  ws.on("close",()=>disconnect(ws));
+  ws.on("error",()=>disconnect(ws));
 });
-server.listen(PORT,"0.0.0.0",()=>console.log("Power Clash 3D listening on "+PORT));
+
+server.listen(PORT,"0.0.0.0",()=>console.log("Power Clash portal server listening on "+PORT));
