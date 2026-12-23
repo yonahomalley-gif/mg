@@ -21,7 +21,7 @@ const HEROES = {
 const VALID_SKINS = new Set(["default","neon-pulse","solar-flare","void-circuit","crimson-nova"]);
 const VALID_MAPS = new Set(["rift-city","aether-temple","ember-foundry","verdant-wilds"]);
 
-const mime = { ".html":"text/html; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".css":"text/css; charset=utf-8" };
+const mime = { ".html":"text/html; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".css":"text/css; charset=utf-8", ".b64":"text/plain; charset=utf-8", ".glb":"model/gltf-binary" };
 const server = http.createServer((req,res) => {
   const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
   const file = path.resolve(root, "." + (pathname === "/" ? "/index.html" : pathname));
