@@ -15,7 +15,12 @@ header,.hud{display:flex;align-items:center;justify-content:space-between;gap:12
 h1{margin:0;font-size:clamp(17px,2.7vw,24px);letter-spacing:.075em;text-transform:uppercase}.sub{font-size:9px;color:#9eb3d8;letter-spacing:.2em;text-transform:uppercase;margin-top:2px}
 .topstats{display:flex;gap:8px;flex-wrap:wrap}.chip{background:#0e1930b8;border:1px solid #3c537a;border-radius:99px;padding:7px 10px;color:#bdd0ef;font-size:10px;letter-spacing:.09em}.chip strong{color:#f2f8ff}
 #stage{position:relative;min-height:280px;border:1px solid #364b70;border-radius:16px;overflow:hidden;background:#080f20;box-shadow:0 22px 70px #0009}
-#game{width:100%;height:100%;display:block;touch-action:none}
+#game{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+#crosshair{display:none;position:absolute;left:50%;top:50%;width:24px;height:24px;transform:translate(-50%,-50%);pointer-events:none;z-index:2;filter:drop-shadow(0 0 5px #071020)}
+#crosshair:before,#crosshair:after{content:"";position:absolute;background:#e8fbff;border:1px solid #1b3f5b;border-radius:2px}
+#crosshair:before{width:2px;height:22px;left:11px;top:1px}
+#crosshair:after{width:22px;height:2px;left:1px;top:11px}
+#crosshair i{position:absolute;width:5px;height:5px;left:9.5px;top:9.5px;border-radius:50%;background:#8cf3ff;box-shadow:0 0 8px #74e9ff}
 .overlay{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:15px;background:linear-gradient(130deg,#071020df,#0b1830e8)}
 .overlay.hide{display:none}
 .panel{width:min(810px,100%);max-height:100%;overflow:auto;border:1px solid #50688f;border-radius:19px;padding:19px;background:linear-gradient(145deg,#192a4b,#101a32);box-shadow:0 22px 70px #000a}
@@ -72,6 +77,7 @@ input:focus{border-color:#71e8ff;box-shadow:0 0 0 2px #71e8ff22}
 </header>
 <div id="stage">
   <canvas id="game"></canvas>
+  <div id="crosshair"><i></i></div>
   <div id="toast" class="hide"></div>
   <section id="menu" class="overlay">
     <div class="panel">
@@ -121,7 +127,7 @@ input:focus{border-color:#71e8ff;box-shadow:0 0 0 2px #71e8ff22}
     <div class="stat">Rival health<strong id="rivalHpText">--</strong><div class="bar"><i id="rivalHpBar"></i></div></div>
     <div class="stat">Ping<strong id="ping">--</strong></div>
   </div>
-  <div class="keys"><span class="key"><b>WASD</b> Move</span><span class="key"><b>Mouse</b> Aim</span><span class="key"><b>Click</b> Attack</span><span class="key"><b>Shift</b> Dash</span><span class="key"><b>Q</b> Ultimate</span></div>
+  <div class="keys"><span class="key"><b>WASD</b> Move</span><span class="key"><b>Space</b> Jump</span><span class="key"><b>Mouse</b> Aim</span><span class="key"><b>Click</b> Attack</span><span class="key"><b>RMB drag</b> Camera</span><span class="key"><b>Shift</b> Dash</span><span class="key"><b>Q</b> Ultimate</span></div>
 </div>
 </div>
 
@@ -141,6 +147,8 @@ const HEROES={
 let selectedHero="solaris",socket=null,connected=false,queueIntent=false,inQueue=false,active=false,matchId=null;
 let localPlayer=null,opponent=null,localRig=null,opponentRig=null;
 let hp=100,rivalHp=100,lastFire=0,lastUltimate=0,lastDash=0,lastState=0,lastPing=0,pingAt=0;
+let cameraYaw=0,cameraPitch=.34,cameraDistance=8.4,cameraHeight=4.1,orbitingCamera=false,lastOrbitX=0,lastOrbitY=0;
+let verticalVelocity=0,grounded=true,jumpQueued=false;
 const keys=Object.create(null),bolts=[],particles=[],effects=[],decor=[];
 const pointer={x:innerWidth/2,y:innerHeight/2};
 const aim=new THREE.Vector3(),mouseNdc=new THREE.Vector2();
@@ -233,7 +241,7 @@ function makeHeroModel(heroKey){
  const aura=new THREE.Mesh(new THREE.TorusGeometry(.72,.028,5,32),new THREE.MeshBasicMaterial({color:d.glow,transparent:true,opacity:.6}));aura.rotation.x=Math.PI/2;aura.position.y=.07;root.add(aura);
  scene.add(root);return {root,armL,armR,cape,torso,heroKey};
 }
-function createProjectile(heroKey,x,z,dx,dz){
+function createProjectile(heroKey,x,z,dx,dz,y=0){
  const d=HEROES[heroKey],g=new THREE.Group(),core=new THREE.MeshBasicMaterial({color:d.glow}),metal=makeMat(d.color,.65,.22,d.color),dark=makeMat(0x12172c,.6,.22),angle=Math.atan2(dx,dz);
  if(heroKey==="solaris"){
   part(new THREE.SphereGeometry(.2,16,12),core,0,0,0,g);
@@ -264,7 +272,7 @@ function createProjectile(heroKey,x,z,dx,dz){
   const crescent=part(new THREE.TorusGeometry(.28,.065,7,28,Math.PI*1.35),core,0,0,0,g);crescent.rotation.y=.9;
   const ring=part(new THREE.TorusGeometry(.16,.025,6,24),core,0,0,0,g);ring.rotation.x=.7;
  }
- g.position.set(x,.98,z);g.rotation.y=angle;scene.add(g);
+ g.position.set(x,y+1.02,z);g.rotation.y=angle;scene.add(g);
  bolts.push({group:g,vx:dx*20.5,vz:dz*20.5,life:.9,heroKey,rot:Math.random()*6});
 }
 function addParticle(x,y,z,color,velocity,life=.45,size=.07,shape="icosa"){
@@ -334,8 +342,8 @@ function handleMessage(msg){
  if(msg.type==="lobby-stats"){ $("online").textContent=msg.online;$("searching").textContent=msg.searching;$("battles").textContent=msg.battles;return;}
  if(msg.type==="queue-status"){$("queueStatus").innerHTML='<span class="pulse"></span> '+msg.message;$("queueCount").textContent=msg.searching;$("queueOnline").textContent=msg.online;return;}
  if(msg.type==="match-start"){beginMatch(msg);return;}
- if(msg.type==="opponent-state"){if(opponentRig){opponent.targetX=msg.player.x;opponent.targetZ=msg.player.z;opponent.targetYaw=msg.player.yaw;}return;}
- if(msg.type==="projectile"){createProjectile(msg.hero,msg.x,msg.z,msg.dx,msg.dz);return;}
+ if(msg.type==="opponent-state"){if(opponentRig){opponent.targetX=msg.player.x;opponent.targetY=msg.player.y||0;opponent.targetZ=msg.player.z;opponent.targetYaw=msg.player.yaw;}return;}
+ if(msg.type==="projectile"){createProjectile(msg.hero,msg.x,msg.z,msg.dx,msg.dz,msg.y||0);return;}
  if(msg.type==="hit-effect"){impact(msg.x,msg.z,msg.hero);return;}
  if(msg.type==="ultimate-effect"){specialEffect(msg.x,msg.z,msg.hero,msg.radius);return;}
  if(msg.type==="health"){hp=msg.mine;rivalHp=msg.opponent;updateHud();return;}
@@ -344,17 +352,19 @@ function handleMessage(msg){
 }
 function beginMatch(msg){
  matchId=msg.matchId;inQueue=false;queueIntent=false;active=true;
- localPlayer={x:msg.you.x,z:msg.you.z,yaw:msg.you.yaw};
- opponent={x:msg.opponent.x,z:msg.opponent.z,yaw:msg.opponent.yaw,targetX:msg.opponent.x,targetZ:msg.opponent.z,targetYaw:msg.opponent.yaw};
+ localPlayer={x:msg.you.x,y:msg.you.y||0,z:msg.you.z,yaw:msg.you.yaw};
+ opponent={x:msg.opponent.x,y:msg.opponent.y||0,z:msg.opponent.z,yaw:msg.opponent.yaw,targetX:msg.opponent.x,targetY:msg.opponent.y||0,targetZ:msg.opponent.z,targetYaw:msg.opponent.yaw};
+ cameraYaw=localPlayer.yaw;verticalVelocity=0;grounded=true;
  if(localRig)scene.remove(localRig.root);if(opponentRig)scene.remove(opponentRig.root);
  localRig=makeHeroModel(selectedHero);opponentRig=makeHeroModel(msg.opponent.hero);
- localRig.root.position.set(localPlayer.x,0,localPlayer.z);localRig.root.rotation.y=localPlayer.yaw;
- opponentRig.root.position.set(opponent.x,0,opponent.z);opponentRig.root.rotation.y=opponent.yaw;
+ localRig.root.position.set(localPlayer.x,localPlayer.y,localPlayer.z);localRig.root.rotation.y=localPlayer.yaw;
+ opponentRig.root.position.set(opponent.x,opponent.y,opponent.z);opponentRig.root.rotation.y=opponent.yaw;
+ $("crosshair").style.display="block";
  hp=100;rivalHp=100;lastFire=0;lastUltimate=0;lastDash=0;updateHud();
  showPanel("menu");$("menu").classList.add("hide");toast("MATCH FOUND — "+HEROES[msg.opponent.hero].name.toUpperCase()+" INBOUND");
 }
 function endMatch(msg){
- active=false;matchId=null;showPanel("endScreen");
+ active=false;matchId=null;$("crosshair").style.display="none";showPanel("endScreen");
  $("resultTitle").textContent=msg.won?"VICTORY!":"DEFEATED";
  $("resultText").textContent=msg.reason==="opponent-left"?"Your opponent left the arena. The portal is open for another battle.":msg.won?"You won the Rift Arena! Your hero reigns supreme.":"Your rival won this round. Choose a new strategy and try again.";
  toast(msg.reason==="opponent-left"?"OPPONENT LEFT THE ARENA":msg.won?"ARENA VICTORY":"MATCH COMPLETE");
@@ -364,26 +374,57 @@ function updateHud(){
  $("hpBar").style.width=Math.max(0,hp)+"%";$("rivalHpBar").style.width=Math.max(0,rivalHp)+"%";
 }
 
-let mouseHeld=false,lastPointer={x:innerWidth/2,y:innerHeight/2};
+let mouseHeld=false;
 function updateAim(){
- const rect=canvas.getBoundingClientRect();mouseNdc.x=(lastPointer.x-rect.left)/rect.width*2-1;mouseNdc.y=-(lastPointer.y-rect.top)/rect.height*2+1;
- raycaster.setFromCamera(mouseNdc,camera);raycaster.ray.intersectPlane(groundPlane,aim);
+ mouseNdc.set(0,0);
+ raycaster.setFromCamera(mouseNdc,camera);
+ if(!raycaster.ray.intersectPlane(groundPlane,aim)){
+  aim.set(localRig.root.position.x+Math.sin(cameraYaw)*30,0,localRig.root.position.z+Math.cos(cameraYaw)*30);
+ }
 }
-canvas.addEventListener("pointermove",e=>{lastPointer={x:e.clientX,y:e.clientY};updateAim();});
-canvas.addEventListener("pointerdown",e=>{if(active){mouseHeld=true;lastPointer={x:e.clientX,y:e.clientY};updateAim();fire();}});
-window.addEventListener("pointerup",()=>mouseHeld=false);
+canvas.addEventListener("pointerdown",e=>{
+ if(e.button===2){orbitingCamera=true;lastOrbitX=e.clientX;lastOrbitY=e.clientY;canvas.setPointerCapture?.(e.pointerId);e.preventDefault();return;}
+ if(active&&e.button===0){mouseHeld=true;fire();}
+});
+canvas.addEventListener("pointermove",e=>{
+ if(orbitingCamera){
+  const dx=e.clientX-lastOrbitX,dy=e.clientY-lastOrbitY;lastOrbitX=e.clientX;lastOrbitY=e.clientY;
+  cameraYaw-=dx*.006;cameraPitch=THREE.MathUtils.clamp(cameraPitch+dy*.003,.12,.78);
+ }
+});
+canvas.addEventListener("pointerup",e=>{if(e.button===2)orbitingCamera=false;if(e.button===0)mouseHeld=false;});
+canvas.addEventListener("pointercancel",()=>{orbitingCamera=false;mouseHeld=false;});
+canvas.addEventListener("contextmenu",e=>e.preventDefault());
+canvas.addEventListener("wheel",e=>{cameraDistance=THREE.MathUtils.clamp(cameraDistance+Math.sign(e.deltaY)*.65,5.2,12);e.preventDefault();},{passive:false});
+window.addEventListener("pointerup",e=>{if(e.button===2)orbitingCamera=false;if(e.button===0)mouseHeld=false;});
 window.addEventListener("keydown",e=>{
  const key=e.key.toLowerCase();keys[key]=true;
  if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(key))e.preventDefault();
  if(active&&key==="q")useUltimate();
  if(active&&key==="shift")dash();
+ if(active&&e.code==="Space"&&!e.repeat)jump();
 });
 window.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+function movementVector(){
+ const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
+ const strafe=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
+ const dx=Math.sin(cameraYaw)*forward+Math.cos(cameraYaw)*strafe;
+ const dz=Math.cos(cameraYaw)*forward-Math.sin(cameraYaw)*strafe;
+ const len=Math.hypot(dx,dz)||1;
+ return {x:dx/len,z:dz/len,moving:!!(forward||strafe)};
+}
+function jump(){
+ if(!active||!localRig||!grounded)return;
+ verticalVelocity=7.6;grounded=false;jumpQueued=true;
+ burst(localRig.root.position.x,localRig.root.position.z,selectedHero,8,.34);
+ toast("JUMP!");
+}
 function fire(){
  if(!active||!localPlayer||!localRig)return;
  const now=performance.now(),def=HEROES[selectedHero];if(now-lastFire<def.rate)return;lastFire=now;
  updateAim();const p=localRig.root.position,dx=aim.x-p.x,dz=aim.z-p.z,len=Math.hypot(dx,dz)||1,nx=dx/len,nz=dz/len;
- localRig.root.rotation.y=Math.atan2(nx,nz);createProjectile(selectedHero,p.x+nx*.75,p.z+nz*.75,nx,nz);send({type:"shoot",dx:nx,dz:nz});
+ localRig.root.rotation.y=Math.atan2(nx,nz);createProjectile(selectedHero,p.x+nx*.75,p.z+nz*.75,nx,nz,p.y);
+ send({type:"shoot",dx:nx,dz:nz});
 }
 function useUltimate(){
  if(!active||!localRig||performance.now()-lastUltimate<9000)return;
@@ -392,28 +433,52 @@ function useUltimate(){
 }
 function dash(){
  if(!active||!localRig||performance.now()-lastDash<1750)return;
- lastDash=performance.now();let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dz=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
- if(!dx&&!dz){dx=Math.sin(localRig.root.rotation.y);dz=Math.cos(localRig.root.rotation.y);}
- const len=Math.hypot(dx,dz)||1,p=localRig.root.position;p.x=THREE.MathUtils.clamp(p.x+dx/len*3.2,-19,19);p.z=THREE.MathUtils.clamp(p.z+dz/len*3.2,-19,19);
+ lastDash=performance.now();
+ const move=movementVector(),dx=move.moving?move.x:Math.sin(cameraYaw),dz=move.moving?move.z:Math.cos(cameraYaw);
+ const p=localRig.root.position;p.x=THREE.MathUtils.clamp(p.x+dx*3.2,-19,19);p.z=THREE.MathUtils.clamp(p.z+dz*3.2,-19,19);
  burst(p.x,p.z,selectedHero,12,.48);ringEffect(p.x,p.z,HEROES[selectedHero].glow,2.4,.4);sendState(true);
+}
+function sendState(force=false){
+ if(!active||!localPlayer||!localRig)return;const now=performance.now();if(!force&&now-lastState<45)return;lastState=now;
+ const p=localRig.root.position;localPlayer.x=p.x;localPlayer.y=p.y;localPlayer.z=p.z;
+ send({type:"state",x:p.x,y:p.y,z:p.z,yaw:localRig.root.rotation.y});
 }
 function sendState(force=false){
  if(!active||!localPlayer||!localRig)return;const now=performance.now();if(!force&&now-lastState<45)return;lastState=now;
  const p=localRig.root.position;send({type:"state",x:p.x,z:p.z,yaw:localRig.root.rotation.y});
 }
 function animateRig(rig,t){
- if(!rig)return;rig.root.position.y=Math.sin(t*.006)*.045;rig.armL&&(rig.armL.rotation.x=Math.sin(t*.005)*.1);rig.armR&&(rig.armR.rotation.x=-Math.sin(t*.005)*.1);rig.cape.rotation.z=Math.sin(t*.003)*.055;rig.root.children.forEach((c,i)=>{if(c.geometry?.type==="TorusGeometry"&&i>8)c.rotation.y+=.002;});
+ if(!rig)return;
+ rig.torso.position.y=1.34+Math.sin(t*.006)*.025;
+ rig.armL&&(rig.armL.rotation.x=Math.sin(t*.005)*.1);
+ rig.armR&&(rig.armR.rotation.x=-Math.sin(t*.005)*.1);
+ rig.cape.rotation.z=Math.sin(t*.003)*.055;
+ rig.root.children.forEach((c,i)=>{if(c.geometry?.type==="TorusGeometry"&&i>8)c.rotation.y+=.002;});
 }
 function updateScene(dt,now){
  if(active&&localRig&&localPlayer){
-  const p=localRig.root.position;let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dz=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0),len=Math.hypot(dx,dz)||1;
-  if(dx||dz){p.x+=dx/len*HEROES[selectedHero].speed*dt;p.z+=dz/len*HEROES[selectedHero].speed*dt;}
-  p.x=THREE.MathUtils.clamp(p.x,-19,19);p.z=THREE.MathUtils.clamp(p.z,-19,19);updateAim();
+  const p=localRig.root.position,move=movementVector(),speed=HEROES[selectedHero].speed;
+  if(move.moving){p.x+=move.x*speed*dt;p.z+=move.z*speed*dt;}
+  verticalVelocity-=19.5*dt;p.y+=verticalVelocity*dt;
+  if(p.y<=0){p.y=0;verticalVelocity=0;grounded=true;jumpQueued=false;}
+  p.x=THREE.MathUtils.clamp(p.x,-19,19);p.z=THREE.MathUtils.clamp(p.z,-19,19);
+  updateAim();
   if(Math.hypot(aim.x-p.x,aim.z-p.z)>.25)localRig.root.rotation.y=Math.atan2(aim.x-p.x,aim.z-p.z);
   if(mouseHeld)fire();sendState();
-  if(opponentRig&&opponent){opponentRig.root.position.x=THREE.MathUtils.lerp(opponentRig.root.position.x,opponent.targetX,.24);opponentRig.root.position.z=THREE.MathUtils.lerp(opponentRig.root.position.z,opponent.targetZ,.24);opponentRig.root.rotation.y=THREE.MathUtils.lerp(opponentRig.root.rotation.y,opponent.targetYaw,.24);}
+  if(opponentRig&&opponent){
+   opponentRig.root.position.x=THREE.MathUtils.lerp(opponentRig.root.position.x,opponent.targetX,.24);
+   opponentRig.root.position.y=THREE.MathUtils.lerp(opponentRig.root.position.y,opponent.targetY||0,.24);
+   opponentRig.root.position.z=THREE.MathUtils.lerp(opponentRig.root.position.z,opponent.targetZ,.24);
+   opponentRig.root.rotation.y=THREE.MathUtils.lerp(opponentRig.root.rotation.y,opponent.targetYaw,.24);
+  }
   if(now-pingAt>1800){pingAt=now;send({type:"ping",at:now});}
-  const target=new THREE.Vector3(p.x,0,p.z),pos=new THREE.Vector3(p.x,15.5,p.z+16.5);camera.position.lerp(pos,.085);camera.lookAt(target);
+  const target=new THREE.Vector3(p.x,p.y+1.35,p.z);
+  const pos=new THREE.Vector3(
+   p.x-Math.sin(cameraYaw)*cameraDistance,
+   p.y+cameraHeight+cameraPitch*2.2,
+   p.z-Math.cos(cameraYaw)*cameraDistance
+  );
+  camera.position.lerp(pos,.13);camera.lookAt(target);
   animateRig(localRig,now);animateRig(opponentRig,now+600);
  }else{
   camera.position.x=Math.sin(now*.00013)*2;camera.position.y=17;camera.position.z=19;camera.lookAt(0,0,0);
