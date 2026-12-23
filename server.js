@@ -19,6 +19,7 @@ const HEROES = {
   shadowflare:{ damage: 9,  rate: 220, ultimate: 31, radius: 6.5 }
 };
 const VALID_SKINS = new Set(["default","neon-pulse","solar-flare","void-circuit","crimson-nova"]);
+const VALID_MAPS = new Set(["rift-city","aether-temple","ember-foundry","verdant-wilds"]);
 
 const mime = { ".html":"text/html; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".css":"text/css; charset=utf-8" };
 const server = http.createServer((req,res) => {
@@ -50,6 +51,7 @@ function broadcastStats() {
 function cleanName(value) { return String(value || "PLAYER").replace(/[^a-z0-9 _-]/gi,"").trim().slice(0,14) || "PLAYER"; }
 function cleanHero(value) { return Object.hasOwn(HEROES,value) ? value : "solaris"; }
 function cleanSkin(value) { return VALID_SKINS.has(value) ? value : "default"; }
+function cleanMap(value) { return VALID_MAPS.has(value) ? value : "rift-city"; }
 function number(value, fallback=0) { const n=Number(value); return Number.isFinite(n) ? Math.max(-25,Math.min(25,n)) : fallback; }
 function removeFromQueue(ws) {
   const i=queue.indexOf(ws);
@@ -61,7 +63,7 @@ function clearCpuTimer(ws) {
   cpuTimers.delete(ws);
 }
 function publicPlayer(player) {
-  return { id:player.id, name:player.name, hero:player.hero, skin:player.skin || "default", x:player.x, y:player.y, z:player.z, yaw:player.yaw, hp:player.hp };
+  return { id:player.id, name:player.name, hero:player.hero, skin:player.skin || "default", map:cleanMap(player.map), x:player.x, y:player.y, z:player.z, yaw:player.yaw, hp:player.hp };
 }
 function lobbyStatus(ws, message="Searching for a challenger...") {
   send(ws,{type:"queue-status",message,searching:searchingCount(),online:wss.clients.size});
@@ -101,8 +103,9 @@ function pairPlayers() {
     Object.assign(pb,{x:6,y:0,z:0,yaw:-Math.PI/2,hp:100,ready:true,lastShot:0,lastUltimate:0});
     match.players.set(a,pa); match.players.set(b,pb);
     matches.set(id,match); a.matchId=id; b.matchId=id;
-    send(a,{type:"match-start",matchId:id,you:publicPlayer(pa),opponent:publicPlayer(pb)});
-    send(b,{type:"match-start",matchId:id,you:publicPlayer(pb),opponent:publicPlayer(pa)});
+    const arenaMap=cleanMap(pa.map);
+    send(a,{type:"match-start",matchId:id,map:arenaMap,you:publicPlayer(pa),opponent:publicPlayer(pb)});
+    send(b,{type:"match-start",matchId:id,map:arenaMap,you:publicPlayer(pa),opponent:publicPlayer(pa)});
   }
   for (const ws of queue) lobbyStatus(ws,"Portal open — matching you with another player or a CPU rival...");
   broadcastStats();
@@ -126,7 +129,7 @@ function startCpuMatch(ws) {
   const match={id,finished:false,isCpu:true,players:new Map([[ws,me],[botSocket,bot]])};
   matches.set(id,match); ws.matchId=id;
   send(ws,{type:"queue-status",message:"CPU rival located — arena ready.",searching:0,online:wss.clients.size});
-  send(ws,{type:"match-start",matchId:id,you:publicPlayer(me),opponent:{...publicPlayer(bot),isCpu:true}});
+  send(ws,{type:"match-start",matchId:id,map:cleanMap(me.map),you:publicPlayer(me),opponent:{...publicPlayer(bot),isCpu:true}});
   broadcastStats();
 }
 function checkHit(shooter,target,dx,dz) {
@@ -194,7 +197,7 @@ function cpuTick() {
 
 wss.on("connection", ws => {
   ws.id=Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4);
-  ws.player={id:ws.id,name:"PLAYER",hero:"solaris",skin:"default",x:0,y:0,z:0,yaw:0,hp:100,lastShot:0,lastUltimate:0};
+  ws.player={id:ws.id,name:"PLAYER",hero:"solaris",skin:"default",map:"rift-city",x:0,y:0,z:0,yaw:0,hp:100,lastShot:0,lastUltimate:0};
   send(ws,{type:"connected"});
   broadcastStats();
 
@@ -206,6 +209,7 @@ wss.on("connection", ws => {
       ws.player.name=cleanName(msg.name);
       ws.player.hero=cleanHero(msg.hero);
       ws.player.skin=cleanSkin(msg.skin);
+      ws.player.map=cleanMap(msg.map);
       if (!ws.matchId) send(ws,{type:"profile-ok"});
       return;
     }
@@ -216,6 +220,7 @@ wss.on("connection", ws => {
       ws.player.name=cleanName(msg.name || ws.player.name);
       ws.player.hero=cleanHero(msg.hero || ws.player.hero);
       ws.player.skin=cleanSkin(msg.skin || ws.player.skin);
+      ws.player.map=cleanMap(msg.map || ws.player.map);
       queue.push(ws);
       lobbyStatus(ws,"Portal entered — finding a player or preparing a CPU rival...");
       cpuTimers.set(ws,setTimeout(()=>startCpuMatch(ws),2300));
