@@ -201,7 +201,66 @@ const HEROES={
  tidecaller:{name:"Tidecaller",icon:"♆",color:0x238d91,glow:0x75fff0,speed:7.7,rate:245,skill:"Tidal crash",bolt:"water"},
  verdant:{name:"Verdant",icon:"❧",color:0x48864b,glow:0xb9ff82,speed:7.3,rate:365,skill:"Wild bloom",bolt:"thorn"},
  shadowflare:{name:"Shadowflare",icon:"◐",color:0x4c3a78,glow:0xc08bff,speed:8.8,rate:220,skill:"Nightfall",bolt:"shadow"}
+}
+const SKINS={
+ default:{name:"Standard Issue",cost:0,body:null,accent:null,cape:null,aura:null,desc:"The champion's original color scheme.",swatchBody:"#385777",swatchAccent:"#84eaff",icon:"✦"},
+ "neon-pulse":{name:"Neon Pulse",cost:350,body:0x15566b,accent:0x62f4ff,cape:0x102e59,aura:0x62f4ff,desc:"Electric cyan armor with a radiant glow.",swatchBody:"#15566b",swatchAccent:"#62f4ff",icon:"ϟ"},
+ "solar-flare":{name:"Solar Flare",cost:600,body:0x8b452a,accent:0xffd36d,cape:0x4c2028,aura:0xffa34a,desc:"A molten gold and ember-red finish.",swatchBody:"#8b452a",swatchAccent:"#ffd36d",icon:"☀"},
+ "void-circuit":{name:"Void Circuit",cost:850,body:0x332352,accent:0xc9a0ff,cape:0x15102e,aura:0xb37cff,desc:"Deep violet plating and rift-lit trim.",swatchBody:"#332352",swatchAccent:"#c9a0ff",icon:"◎"},
+ "crimson-nova":{name:"Crimson Nova",cost:1100,body:0x772c47,accent:0xff9da9,cape:0x37162d,aura:0xff6d91,desc:"Crimson armor with a bright nova edge.",swatchBody:"#772c47",swatchAccent:"#ff9da9",icon:"✹"}
 };
+function loadPlayerData(){
+ try{
+  const saved=JSON.parse(localStorage.getItem("power-clash-profile-v1")||"null");
+  if(saved&&Number.isFinite(saved.coins)&&Array.isArray(saved.ownedSkins)){
+   const owned=[...new Set(["default",...saved.ownedSkins.filter(k=>Object.hasOwn(SKINS,k))])];
+   const equipped=owned.includes(saved.equippedSkin)?saved.equippedSkin:"default";
+   return {coins:Math.max(0,Math.floor(saved.coins)),ownedSkins:owned,equippedSkin:equipped};
+  }
+ }catch{}
+ return {coins:700,ownedSkins:["default"],equippedSkin:"default"};
+}
+let playerData=loadPlayerData();
+function savePlayerData(){try{localStorage.setItem("power-clash-profile-v1",JSON.stringify(playerData));}catch{}}
+function updateWallet(){
+ const value=String(playerData.coins);
+ if($("walletCoins"))$("walletCoins").textContent=value;
+ if($("walletCoinsTop"))$("walletCoinsTop").textContent=value;
+ if($("storeWalletCoins"))$("storeWalletCoins").textContent=value+" ✧";
+}
+function updateLobbyHero(){
+ const def=HEROES[selectedHero];if(!def)return;
+ $("selectedHeroIcon").textContent=def.icon;
+ $("selectedHeroName").textContent=def.name.toUpperCase();
+ $("selectedHeroDesc").textContent=document.querySelector('.hero[data-hero="'+selectedHero+'"] small')?.textContent||"Champion ready for deployment.";
+ $("selectedHeroSkill").textContent=def.skill.toUpperCase();
+ $("heroTabSelected").textContent=def.name.toUpperCase();
+ $("heroSelectionStatus").textContent=def.name.toUpperCase()+" is ready to deploy.";
+}
+function applySkinToRig(rig,skinKey){
+ if(!rig)return;
+ const skin=SKINS[skinKey]||SKINS.default,hero=HEROES[rig.heroKey];
+ rig.bodyMaterial.color.setHex(skin.body??hero.color);
+ rig.accentMaterial.color.setHex(skin.accent??hero.glow);
+ rig.accentMaterial.emissive.setHex(skin.accent??hero.glow);
+ rig.capeMaterial.color.setHex(skin.cape??rig.defaultCapeColor);
+ rig.auraMaterial.color.setHex(skin.aura??hero.glow);
+}
+function renderSkinShop(){
+ const target=$("skinShop");if(!target)return;
+ target.innerHTML=Object.entries(SKINS).map(([id,skin])=>{
+  const owned=playerData.ownedSkins.includes(id),equipped=playerData.equippedSkin===id;
+  const action=equipped?"EQUIPPED":owned?"EQUIP":skin.cost.toLocaleString()+" ✧ · UNLOCK";
+  const attr=owned?'data-skin-action="equip"':'data-skin-action="buy"';
+  return '<article class="skin-card"><div class="skin-swatch" style="--skin-body:'+skin.swatchBody+';--skin-accent:'+skin.swatchAccent+'"><span>'+skin.icon+'</span></div><h3>'+skin.name.toUpperCase()+'</h3><p>'+skin.desc+'</p><div class="skin-price">'+(skin.cost===0?"FREE":skin.cost.toLocaleString()+" RIFT COINS")+'</div><button class="btn '+(equipped?"equipped":owned?"alt":"")+'" '+attr+' data-skin="'+id+'" '+(equipped?"disabled":"")+'>'+action+'</button></article>';
+ }).join("");
+}
+function setLobbyTab(tab){
+ ["lobby","heroes","store"].forEach(k=>$("tab-"+k).classList.toggle("hide",k!==tab));
+ document.querySelectorAll(".nav-tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));
+ if(tab==="store")renderSkinShop();
+}
+;
 let selectedHero="solaris",socket=null,connected=false,queueIntent=false,inQueue=false,active=false,matchId=null;
 let localPlayer=null,opponent=null,localRig=null,opponentRig=null;
 let hp=100,rivalHp=100,lastFire=0,lastUltimate=0,lastDash=0,lastState=0,lastPing=0,pingAt=0;
@@ -297,7 +356,7 @@ function makeHeroModel(heroKey){
  }
  const shadow=new THREE.Mesh(new THREE.CircleGeometry(.74,28),new THREE.MeshBasicMaterial({color:0x02050c,transparent:true,opacity:.48}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.025;root.add(shadow);
  const aura=new THREE.Mesh(new THREE.TorusGeometry(.72,.028,5,32),new THREE.MeshBasicMaterial({color:d.glow,transparent:true,opacity:.6}));aura.rotation.x=Math.PI/2;aura.position.y=.07;root.add(aura);
- scene.add(root);return {root,armL,armR,cape,torso,heroKey};
+ scene.add(root);return {root,armL,armR,cape,torso,heroKey,bodyMaterial:body,accentMaterial:accent,capeMaterial:capeMat,defaultCapeColor:capeMat.color.getHex(),auraMaterial:aura.material};
 }
 function createProjectile(heroKey,x,z,dx,dz,y=0){
  const d=HEROES[heroKey],g=new THREE.Group(),core=new THREE.MeshBasicMaterial({color:d.glow}),metal=makeMat(d.color,.65,.22,d.color),dark=makeMat(0x12172c,.6,.22),angle=Math.atan2(dx,dz);
@@ -501,10 +560,7 @@ function sendState(force=false){
  const p=localRig.root.position;localPlayer.x=p.x;localPlayer.y=p.y;localPlayer.z=p.z;
  send({type:"state",x:p.x,y:p.y,z:p.z,yaw:localRig.root.rotation.y});
 }
-function sendState(force=false){
- if(!active||!localPlayer||!localRig)return;const now=performance.now();if(!force&&now-lastState<45)return;lastState=now;
- const p=localRig.root.position;send({type:"state",x:p.x,z:p.z,yaw:localRig.root.rotation.y});
-}
+
 function animateRig(rig,t){
  if(!rig)return;
  rig.torso.position.y=1.34+Math.sin(t*.006)*.025;
